@@ -51,11 +51,6 @@ final class KVClient extends AbstractClient implements KV {
     }
 
     @Override
-    public CompletableFuture<PutResponse> put(ByteSequence key, ByteSequence value) {
-        return this.put(key, value, PutOption.DEFAULT);
-    }
-
-    @Override
     public CompletableFuture<PutResponse> put(ByteSequence key, ByteSequence value, PutOption option) {
         requireNonNull(key, "key should not be null");
         requireNonNull(value, "value should not be null");
@@ -65,11 +60,6 @@ final class KVClient extends AbstractClient implements KV {
             Requests.mapPutRequest(key, value, option, namespace),
             response -> new PutResponse(response, namespace),
             option.autoRetry());
-    }
-
-    @Override
-    public CompletableFuture<GetResponse> get(ByteSequence key) {
-        return this.get(key, GetOption.DEFAULT);
     }
 
     @Override
@@ -91,11 +81,6 @@ final class KVClient extends AbstractClient implements KV {
     }
 
     @Override
-    public CompletableFuture<DeleteResponse> delete(ByteSequence key) {
-        return this.delete(key, DeleteOption.DEFAULT);
-    }
-
-    @Override
     public CompletableFuture<DeleteResponse> delete(ByteSequence key, DeleteOption option) {
         requireNonNull(key, "key should not be null");
         requireNonNull(option, "option should not be null");
@@ -105,11 +90,6 @@ final class KVClient extends AbstractClient implements KV {
             Requests.mapDeleteRequest(key, option, namespace),
             response -> new DeleteResponse(response, namespace),
             option.autoRetry());
-    }
-
-    @Override
-    public CompletableFuture<CompactResponse> compact(long rev) {
-        return this.compact(rev, CompactOption.DEFAULT);
     }
 
     @Override
@@ -125,11 +105,6 @@ final class KVClient extends AbstractClient implements KV {
             request,
             CompactResponse::new,
             false);
-    }
-
-    @Override
-    public Txn txn() {
-        return txn(TxnOption.DEFAULT);
     }
 
     @Override

@@ -42,7 +42,9 @@ public interface KV extends CloseableClient {
      * @param  value value in ByteSequence
      * @return       PutResponse
      */
-    CompletableFuture<PutResponse> put(ByteSequence key, ByteSequence value);
+    default CompletableFuture<PutResponse> put(ByteSequence key, ByteSequence value) {
+        return put(key, value, PutOption.DEFAULT);
+    }
 
     /**
      * put a key-value pair into etcd with option.
@@ -62,7 +64,9 @@ public interface KV extends CloseableClient {
      * @param  key key in ByteSequence
      * @return     GetResponse
      */
-    CompletableFuture<GetResponse> get(ByteSequence key);
+    default CompletableFuture<GetResponse> get(ByteSequence key) {
+        return get(key, GetOption.DEFAULT);
+    }
 
     /**
      * Retrieve keys with GetOption. See {@link #get(ByteSequence)} for timeout behavior.
@@ -91,7 +95,9 @@ public interface KV extends CloseableClient {
      * @param  key key in ByteSequence
      * @return     DeleteResponse
      */
-    CompletableFuture<DeleteResponse> delete(ByteSequence key);
+    default CompletableFuture<DeleteResponse> delete(ByteSequence key) {
+        return delete(key, DeleteOption.DEFAULT);
+    }
 
     /**
      * delete a key or range with option.
@@ -111,7 +117,9 @@ public interface KV extends CloseableClient {
      * @param  rev the revision to compact.
      * @return     CompactResponse
      */
-    CompletableFuture<CompactResponse> compact(long rev);
+    default CompletableFuture<CompactResponse> compact(long rev) {
+        return compact(rev, CompactOption.DEFAULT);
+    }
 
     /**
      * compact etcd KV history before the given rev with option.
@@ -130,7 +138,9 @@ public interface KV extends CloseableClient {
      *
      * @return a Txn
      */
-    Txn txn();
+    default Txn txn() {
+        return txn(TxnOption.DEFAULT);
+    }
 
     /**
      * creates a transaction.
