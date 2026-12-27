@@ -24,7 +24,7 @@ import io.etcd.jetcd.common.suppliers.Suppliers;
 import io.etcd.jetcd.impl.AbstractResponse;
 
 /**
- * MemberListResponse returned by {@link Cluster#listMember()}
+ * MemberListResponse returned by {@link Cluster#listMembers()}
  * contains a header and a list of members.
  */
 public class MemberListResponse extends AbstractResponse<io.etcd.jetcd.api.MemberListResponse> {

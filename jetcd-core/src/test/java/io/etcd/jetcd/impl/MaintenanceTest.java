@@ -80,7 +80,7 @@ public class MaintenanceTest {
         List<Long> memberIds = new ArrayList<>();
         for (String endpoint : endpoints) {
             try (Client member = Client.builder(endpoint).build()) {
-                long expectedId = member.getClusterClient().listMember().get().getHeader().getMemberId();
+                long expectedId = member.getClusterClient().listMembers().get().getHeader().getMemberId();
                 StatusResponse statusResponse = maintenance.statusMember(endpoint).get();
                 assertThat(statusResponse.getHeader().getMemberId()).isEqualTo(expectedId);
                 assertThat(statusResponse.getDbSize()).isGreaterThan(0);

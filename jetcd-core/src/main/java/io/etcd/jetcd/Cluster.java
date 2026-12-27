@@ -33,11 +33,11 @@ import io.etcd.jetcd.support.CloseableClient;
 public interface Cluster extends CloseableClient {
 
     /**
-     * lists the current cluster membership.
+     * Lists the current cluster members.
      *
      * @return the response
      */
-    CompletableFuture<MemberListResponse> listMember();
+    CompletableFuture<MemberListResponse> listMembers();
 
     /**
      * add a non-learner new member into the cluster.

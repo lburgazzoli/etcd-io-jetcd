@@ -58,7 +58,7 @@ public class ClusterMembersTest {
 
             assertThat(m2).isNotNull();
             assertThat(m2.getPeerURIs()).containsExactlyElementsOf(UNJOINED_PEER);
-            assertThat(clusterClient.listMember().get(5, TimeUnit.SECONDS).getMembers()).hasSize(2);
+            assertThat(clusterClient.listMembers().get(5, TimeUnit.SECONDS).getMembers()).hasSize(2);
         }
     }
 
@@ -74,7 +74,7 @@ public class ClusterMembersTest {
             assertThat(m2).isNotNull();
             assertThat(m2.isLearner()).isFalse();
 
-            List<Member> members = clusterClient.listMember().get(5, TimeUnit.SECONDS).getMembers();
+            List<Member> members = clusterClient.listMembers().get(5, TimeUnit.SECONDS).getMembers();
             assertThat(members).hasSize(2);
             assertThat(members.stream().filter(Member::isLearner).findAny()).isEmpty();
         }
@@ -92,7 +92,7 @@ public class ClusterMembersTest {
             assertThat(m2).isNotNull();
             assertThat(m2.isLearner()).isTrue();
 
-            List<Member> members = clusterClient.listMember().get(5, TimeUnit.SECONDS).getMembers();
+            List<Member> members = clusterClient.listMembers().get(5, TimeUnit.SECONDS).getMembers();
             assertThat(members).hasSize(2);
             assertThat(members.stream().filter(Member::isLearner).findAny()).isPresent();
         }

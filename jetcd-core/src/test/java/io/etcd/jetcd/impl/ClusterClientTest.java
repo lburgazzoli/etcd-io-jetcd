@@ -39,7 +39,7 @@ public class ClusterClientTest {
     @Test
     public void testMemberList() throws ExecutionException, InterruptedException {
         try (Client client = TestUtil.client(cluster).build()) {
-            assertThat(client.getClusterClient().listMember().get().getMembers()).hasSize(3);
+            assertThat(client.getClusterClient().listMembers().get().getMembers()).hasSize(3);
         }
     }
 }

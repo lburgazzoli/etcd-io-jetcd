@@ -47,13 +47,14 @@ try (SecureByteSequence user = SecureByteSequence.from(username);
 
 Remove calls to `useVertx()`. When jetcd creates Vert.x, it prefers native transport if available and otherwise uses NIO. If you pass a Vert.x instance with `vertx(vertx)`, the application owns that instance. Close the jetcd client before shutting down the shared Vert.x instance.
 
-## Update option and response accessors
+## Update client methods and record accessors
 
 Several API types are now Java records. Update the affected calls when recompiling.
 Response wrappers such as `GetResponse` still use methods such as `getKvs()`.
 
 | Type | Previous call | Replacement |
 | --- | --- | --- |
+| `Cluster` | `cluster.listMember()` | `cluster.listMembers()` |
 | `GetOption` | `GetOption.newBuilder()` | `GetOption.builder()` |
 | `GetOption` | `option.getLimit()`, `option.isPrefix()` | `option.limit()`, `option.prefix()` |
 | `WatchEvent` | `event.getKeyValue()`, `event.getPrevKV()`, `event.getEventType()` | `event.keyValue()`, `event.prevKV()`, `event.eventType()` |

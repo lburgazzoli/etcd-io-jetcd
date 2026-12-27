@@ -45,7 +45,7 @@ final class ClusterClient extends AbstractClient implements Cluster {
     }
 
     @Override
-    public CompletableFuture<MemberListResponse> listMember() {
+    public CompletableFuture<MemberListResponse> listMembers() {
         return completable(
             client.memberList(io.etcd.jetcd.api.MemberListRequest.getDefaultInstance()),
             MemberListResponse::new);
