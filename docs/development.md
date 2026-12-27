@@ -62,15 +62,24 @@
 
 ### Running Tests
 
+Use JDK 21 or later and the repository's Gradle wrapper. Integration tests need
+a [Testcontainers-compatible runtime](https://java.testcontainers.org/supported_docker_environment/).
+The launcher defaults to the image in [Etcd.CONTAINER_IMAGE](../jetcd-launcher/src/main/java/io/etcd/jetcd/launcher/Etcd.java).
+Set `ETCD_IMAGE` to reproduce a specific [CI combination](../.github/workflows/build-main.yml).
+Gradle reruns the tests when this value changes.
+
 ```bash
-./gradlew test                    # All tests
-./gradlew :jetcd-core:test        # Core module only
-./gradlew test --tests "*.KVTest" # Specific test class
+./gradlew test
+./gradlew :jetcd-core:test
+./gradlew :jetcd-core:test --tests "*.KVTest"
+ETCD_IMAGE=quay.io/coreos/etcd:v3.6.18 ./gradlew :jetcd-core:test -PincludeTags=watch
 ```
 
 ### Using EtcdClusterExtension
 
-Tests use `EtcdClusterExtension` to spin up an etcd cluster via Testcontainers:
+The [README example](../README.md#testing) uses the public test module.
+Inside `jetcd-core` tests, `TestUtil.client(cluster)` supplies a resolver that
+can pick up port changes after a cluster restart.
 
 ```java
 import io.etcd.jetcd.test.EtcdClusterExtension;
@@ -98,9 +107,8 @@ public class MyTest {
     }
 
     @Test
-    void testSomething() throws Exception {
-        KV kv = client.getKVClient();
-        // ...
+    void readKey() throws Exception {
+        client.getKVClient().get(TestUtil.bytesOf("key")).get();
     }
 }
 ```
@@ -120,6 +128,7 @@ Tests are tagged for selective execution:
 ```bash
 ./gradlew test -PincludeTags=kv      # KV tests only
 ./gradlew test -PincludeTags=watch   # Watch tests only
+./gradlew test -PexcludeTags=kv,watch # Remaining tests
 ```
 
 ## Quality Checks
@@ -129,12 +138,15 @@ Tests are tagged for selective execution:
 ```bash
 # Run linters and checks
 ./gradlew check
+./gradlew check -x test   # Quality checks without container tests
 
 # Or run specific checks
 ./gradlew spotlessCheck   # Code formatting
 ./gradlew pmdMain         # Static analysis
 ./gradlew compileJava     # Compilation
 ```
+
+For changes to published dependencies, run the [published client check](release.md#verify-the-published-client).
 
 Fix formatting issues automatically:
 

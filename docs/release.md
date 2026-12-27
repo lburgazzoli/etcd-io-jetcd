@@ -22,7 +22,11 @@ Gradle recreates the local Maven repository at `build/staging-deploy` with each 
 bash ./.github/workflows/scripts/verify-published-client.sh
 ```
 
-CI runs this check using a temporary local Maven repository. The consumer checks the published runtime dependencies and makes a loopback KV request using both Gradle module metadata and Maven POM metadata.
+The script publishes the client and its jetcd dependencies to a temporary
+Maven repository. The consumer checks the runtime dependencies and makes a
+loopback KV request using both Gradle module metadata and Maven POM metadata.
+The normal project build resolves libraries from Maven Central and ignores
+artifacts in `~/.m2/repository`.
 
 ## Publish a Snapshot
 

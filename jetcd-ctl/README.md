@@ -1,41 +1,23 @@
-### jetcd-ctl
+# jetcd-ctl
 
-Download and start an etcd node from [instruction](https://github.com/etcd-io/etcd/releases/latest)
-
-Put `foo` `bar` into the cluster:
-
-```bash
-$ gradle run --args="put foo bar"
-21:39:06.126|INFO |CommandPut - OK
- ```
-
-Put `foo` `bar2` into the cluster:
+Start a [local etcd node](https://github.com/etcd-io/etcd/releases/latest)
+and run the Gradle wrapper from the repository root with Java 21 or later.
+Pass a full endpoint URL before the subcommand. The CLI's bare default
+address lacks the URI host required by the client builder.
 
 ```bash
-$ gradle run --args="put foo bar2"
-21:39:06.126|INFO |CommandPut - OK
+./gradlew :jetcd-ctl:run --args="--endpoints=http://127.0.0.1:2379 put foo bar"
+./gradlew :jetcd-ctl:run --args="--endpoints=http://127.0.0.1:2379 put foo bar2"
+./gradlew :jetcd-ctl:run --args="--endpoints=http://127.0.0.1:2379 get foo"
 ```
 
-Get the key `foo`:
+The last command prints `foo` and `bar2`. On a fresh cluster where the first
+write created revision 2, read the earlier value with the following command.
 
 ```bash
-$ gradle run --args="get foo"
-21:41:00.265|INFO |CommandGet - foo
-21:41:00.267|INFO |CommandGet - bar2
+./gradlew :jetcd-ctl:run --args="--endpoints=http://127.0.0.1:2379 get foo --rev=2"
 ```
 
-Get the key `foo` at etcd revision 2:
-
-```bash
-$ gradle run --args="get foo --rev=2"
-21:42:03.371|INFO |CommandGet - foo
-21:42:03.373|INFO |CommandGet - bar
-```
-
-Watch `foo` since revision 2:
-
-```bash
-$ gradle run --args="watch foo --rev=2"
-21:35:09.162|INFO |CommandWatch - type=PUT, key=foo, value=bar
-21:35:09.164|INFO |CommandWatch - type=PUT, key=foo, value=bar2
-```
+The CLI's `watch` subcommand currently closes the watcher before waiting for
+events and can hang. See the [Java watch example](../docs/design/watch.md#usage)
+for a working subscription.
