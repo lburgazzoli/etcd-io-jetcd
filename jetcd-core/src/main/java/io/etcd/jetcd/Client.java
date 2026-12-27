@@ -111,7 +111,8 @@ public interface Client extends AutoCloseable {
     /**
      * Returns a new {@link ClientBuilder} preconfigured with static addresses.
      *
-     * @param  addresses etcd server addresses (host:port format)
+     * @param  addresses endpoint URLs with a host, for example {@code http://localhost:2379}.
+     *                   Configure TLS separately with {@link ClientBuilder#httpClientOptions(java.util.function.Consumer)}.
      * @return           the builder.
      */
     static ClientBuilder builder(String... addresses) {

@@ -170,7 +170,7 @@ public final class ClientBuilder implements Cloneable {
      *         .setSsl(true)
      *         .setUseAlpn(true)
      *         .setTrustOptions(new PemTrustOptions().addCertPath("/path/to/ca.pem"))
-     *         .setVerifyHost(false))
+     *         .setVerifyHost(true))
      *     .build();
      * </pre>
      *
@@ -196,11 +196,8 @@ public final class ClientBuilder implements Cloneable {
      * </p>
      *
      * <pre>
-     * Client client = Client.builder("https://localhost:2379")
-     *     .httpClientOptions(options -> options
-     *         .setSsl(true)
-     *         .setUseAlpn(true)
-     *         .setTrustAll(true))
+     * Client client = Client.builder("http://localhost:2379")
+     *     .httpClientOptions(options -> options.setIdleTimeout(60))
      *     .build();
      * </pre>
      *
@@ -209,11 +206,10 @@ public final class ClientBuilder implements Cloneable {
      * </p>
      *
      * <pre>
-     * import io.etcd.jetcd.common.vertx.SslUtil;
+     * import io.etcd.jetcd.common.vertx.Ssl;
      *
      * Client client = Client.builder("https://localhost:2379")
-     *     .httpClientOptions(SslUtil.withTrustManager("/path/to/ca.pem")
-     *         .andThen(options -> options.setVerifyHost(false)))
+     *     .httpClientOptions(Ssl.withTrustManager("/path/to/ca.pem"))
      *     .build();
      * </pre>
      *
@@ -279,7 +275,7 @@ public final class ClientBuilder implements Cloneable {
     }
 
     /**
-     * Returns the custom headers configured for all gRPC requests.
+     * Returns the custom headers configured for client operations.
      *
      * @return an unmodifiable map of custom headers
      */
@@ -288,11 +284,10 @@ public final class ClientBuilder implements Cloneable {
     }
 
     /**
-     * Configure custom headers to be added to all gRPC requests.
+     * Configure custom headers for client operations.
      *
      * <p>
-     * These headers will be added to every request made to etcd, including authentication
-     * requests. Useful for adding correlation IDs, tracing headers, or other custom metadata.
+     * Automatic token requests omit these headers.
      * </p>
      *
      * <p>
@@ -315,7 +310,7 @@ public final class ClientBuilder implements Cloneable {
     }
 
     /**
-     * Add a single custom header to be included in all gRPC requests.
+     * Add a single custom header for client operations. Automatic token requests omit it.
      *
      * @param  key   header name
      * @param  value header value

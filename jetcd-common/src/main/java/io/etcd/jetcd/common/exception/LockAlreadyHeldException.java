@@ -18,6 +18,7 @@ package io.etcd.jetcd.common.exception;
 
 /** A non-blocking lock attempt encountered another owner. */
 public final class LockAlreadyHeldException extends EtcdException {
+    /** Reports lock contention with the {@link ErrorCode#FAILED_PRECONDITION} status. */
     public LockAlreadyHeldException() {
         super(ErrorCode.FAILED_PRECONDITION, "Lock held by another lease", null);
     }

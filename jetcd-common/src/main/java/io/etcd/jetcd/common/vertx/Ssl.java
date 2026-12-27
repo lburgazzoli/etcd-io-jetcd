@@ -47,7 +47,7 @@ import io.vertx.core.net.PemTrustOptions;
  * <pre>
  * Client client = Client.builder("https://localhost:2379")
  *     .httpClientOptions(Ssl.withTrustManager(caFile)
- *         .andThen(options -> options.setVerifyHost(false)))
+ *         .andThen(options -> options.setIdleTimeout(60)))
  *     .build();
  * </pre>
  *
