@@ -33,5 +33,6 @@ tasks.withType(JavaCompile).configureEach {
 pmd {
     toolVersion = rootProject.libs.versions.pmd.get()
     consoleOutput = true
-    ruleSets = [ "${project.rootDir}/etc/pmd-ruleset.xml" ]
+    ruleSets = []
+    ruleSetFiles = files(rootProject.file('etc/pmd-ruleset.xml'))
 }
