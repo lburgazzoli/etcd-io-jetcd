@@ -71,6 +71,11 @@ Response wrappers such as `GetResponse` still use methods such as `getKvs()`.
 | `AlarmMember` | `member.getMemberId()`, `member.getAlarmType()` | `member.memberId()`, `member.alarmType()` |
 | `GetOption` | `GetOption.newBuilder()` | `GetOption.builder()` |
 | `GetOption` | `option.getLimit()`, `option.isPrefix()` | `option.limit()`, `option.prefix()` |
+| `PutOption` | `option.getLeaseId()`, `option.getPrevKV()` | `option.leaseId()`, `option.prevKV()` |
+| `PutOption`, `DeleteOption`, `TxnOption` | `option.isAutoRetry()` | `option.autoRetry()` |
+| `WatchOption`, `DeleteOption` | `option.isPrevKV()` | `option.prevKV()` |
+| `LeaseOption` | `option.isAttachedKeys()` | `option.attachedKeys()` |
+| `CompactOption` | `option.isPhysical()` | `option.physical()` |
 | `WatchEvent` | `event.getKeyValue()`, `event.getPrevKV()`, `event.getEventType()` | `event.keyValue()`, `event.prevKV()`, `event.eventType()` |
 | `LeaderKey` | `leader.getName()`, `leader.getKey()`, `leader.getRevision()`, `leader.getLease()` | `leader.name()`, `leader.key()`, `leader.revision()`, `leader.lease()` |
 
@@ -158,7 +163,14 @@ If you constructed retry contexts in an earlier snapshot, use
 Remove calls to `type()` and `nextDelay()`. Only reconnections trigger
 `onRetry`, and the callback never supplied a delay.
 
-If your application inspected `io.grpc.Status` for etcd operation failures, handle `EtcdException` and its `getErrorCode()` instead. A failed `CompletableFuture` may wrap the exception.
+## Handle operation failures
+
+If your application inspected `io.grpc.Status`, check the cause of the
+`ExecutionException` or `CompletionException` thrown by `get()` or `join()`.
+For `EtcdException`, use `getErrorCode()`. Some calls, including KV writes and
+lease grants, can propagate `io.vertx.grpc.client.InvalidStatusException`.
+Use `actualStatus()` for those failures. A transport failure can leave the
+outcome of a write unknown. Check the stored state before retrying it.
 
 Election calls report `NoLeaderException` or `NotLeaderException` for the corresponding etcd response. Any other RPC failure carries its original status, server message, and cause in an `EtcdException`.
 
