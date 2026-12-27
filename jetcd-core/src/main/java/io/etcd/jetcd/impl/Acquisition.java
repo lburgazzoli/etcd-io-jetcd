@@ -18,6 +18,7 @@ package io.etcd.jetcd.impl;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -25,15 +26,23 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.etcd.jetcd.grpc.GrpcAuth.AuthenticatedRequest;
+import io.etcd.jetcd.support.Errors;
 import io.vertx.core.Future;
+import io.vertx.grpc.common.GrpcStatus;
 
 /** Handles cancellation and late grants for queued locks and election campaigns. */
 final class Acquisition {
     private static final Logger LOG = LoggerFactory.getLogger(Acquisition.class);
     private final UnaryRpc rpc;
+    private final BiPredicate<GrpcStatus, String> isAuthRejection;
 
     Acquisition(UnaryRpc rpc) {
+        this(rpc, Errors::isRefreshableAuthError);
+    }
+
+    Acquisition(UnaryRpc rpc, BiPredicate<GrpcStatus, String> isAuthRejection) {
         this.rpc = rpc;
+        this.isAuthRejection = isAuthRejection;
     }
 
     <Req, Resp, T> CompletableFuture<T> execute(
@@ -46,9 +55,9 @@ final class Acquisition {
         var result = new CompletableFuture<T>();
         var responseReceived = new AtomicBoolean();
         // An ambiguous transport failure may have already granted ownership.
-        var execution = rpc.<Void> retryExecutor(false)
+        var execution = rpc.<Void> retryExecutor(RetryMode.REJECTED_ONLY)
             .getStageAsync(attempt -> rpc.prepareRequest(requestSupplier, result, attempt).compose(authenticated -> {
-                var reply = UnaryRpc.send(authenticated, request);
+                var reply = UnaryRpc.send(authenticated, request, isAuthRejection);
                 if (rpc.requiresAuth()) {
                     reply.onFailure(error -> {
                         if (attempt.isCancelled()) {

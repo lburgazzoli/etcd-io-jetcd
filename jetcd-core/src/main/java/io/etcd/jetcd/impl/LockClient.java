@@ -112,7 +112,7 @@ final class LockClient implements Lock {
             var grant = io.etcd.jetcd.api.lock.LockResponse.newBuilder()
                 .setKey(key).setHeader(response.getHeader()).build();
             return new TryLockResult(new LockResponse(grant, namespace), response.getSucceeded());
-        }, false);
+        }, RetryMode.REJECTED_ONLY);
         var unused = attempt.whenComplete((grant, error) -> {
             if (error != null) {
                 result.completeExceptionally(error);
@@ -145,6 +145,6 @@ final class LockClient implements Lock {
             io.etcd.jetcd.api.lock.LockGrpcClient.Unlock,
             request,
             UnlockResponse::new,
-            false);
+            RetryMode.REJECTED_ONLY);
     }
 }

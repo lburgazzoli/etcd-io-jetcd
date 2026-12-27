@@ -16,14 +16,13 @@
 
 package io.etcd.jetcd.impl;
 
-import java.net.ConnectException;
-import java.nio.channels.ClosedChannelException;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -36,8 +35,6 @@ import io.etcd.jetcd.grpc.GrpcService;
 import io.etcd.jetcd.support.Errors;
 import io.vertx.core.Future;
 import io.vertx.core.Timer;
-import io.vertx.core.VertxException;
-import io.vertx.core.http.HttpClosedException;
 import io.vertx.grpc.client.InvalidStatusException;
 import io.vertx.grpc.common.GrpcStatus;
 import io.vertx.grpc.common.ServiceMethod;
@@ -70,16 +67,9 @@ class UnaryRpc {
         return exceptionConvert.apply(unwrapCompletion(error));
     }
 
-    /**
-     * Creates a retry policy for the operation.
-     *
-     * @param  retryTransportFailures whether this operation can be repeated after a transport failure
-     * @return                        configured retry policy
-     */
-    <S> RetryPolicy<S> createRetryPolicy(boolean retryTransportFailures) {
+    <S> RetryPolicy<S> createRetryPolicy(RetryMode mode) {
         RetryPolicyBuilder<S> policy = RetryPolicy.<S> builder()
-            .handleIf(error -> (error instanceof GrpcResponseException failure && failure.rejectedBeforeExecution)
-                || (retryTransportFailures && isTransportFailure(originalFailure(error))))
+            .handleIf(mode::allows)
             .withMaxRetries(grpcService.builder().retryMaxAttempts())
             .withBackoff(
                 grpcService.builder().retryDelay(),
@@ -91,18 +81,6 @@ class UnaryRpc {
         }
 
         return policy.build();
-    }
-
-    private static boolean isTransportFailure(Throwable error) {
-        if (error instanceof InvalidStatusException status) {
-            return status.actualStatus() == GrpcStatus.UNAVAILABLE;
-        }
-        if (error instanceof HttpClosedException || error instanceof ConnectException
-            || error instanceof ClosedChannelException) {
-            return true;
-        }
-        // Vert.x can report a socket closed during HTTP/2 setup as a plain VertxException.
-        return error instanceof VertxException && "Connection was closed".equals(error.getMessage());
     }
 
     /**
@@ -123,18 +101,18 @@ class UnaryRpc {
         ServiceMethod<Resp, Req> method,
         Req message,
         Function<Resp, T> resultConvert,
-        boolean retryTransportFailures) {
+        RetryMode mode) {
 
         return execute(() -> grpcService.auth().request(method).compose(rpc -> send(rpc, message)), resultConvert,
-            retryTransportFailures);
+            mode);
     }
 
     <S, T> CompletableFuture<T> execute(
         Supplier<Future<S>> supplier,
         Function<S, T> resultConvert,
-        boolean retryTransportFailures) {
+        RetryMode mode) {
 
-        return this.<S> retryExecutor(retryTransportFailures)
+        return this.<S> retryExecutor(mode)
             .getStageAsync(() -> supplier.get().toCompletionStage())
             .thenApply(resultConvert)
             .exceptionallyCompose(error -> CompletableFuture.failedFuture(failure(error)));
@@ -144,7 +122,7 @@ class UnaryRpc {
         ServiceMethod<Resp, Req> method,
         Req request,
         Function<Resp, T> resultConvert,
-        boolean retryTransportFailures,
+        RetryMode mode,
         Duration timeout) {
 
         long timeoutNanos = TimeUnit.NANOSECONDS.convert(timeout);
@@ -159,7 +137,7 @@ class UnaryRpc {
         }
 
         var result = new CompletableFuture<T>();
-        var execution = this.<T> retryExecutor(retryTransportFailures).getStageAsync(attempt -> {
+        var execution = this.<T> retryExecutor(mode).getStageAsync(attempt -> {
             if (hasExpired(deadline)) {
                 return CompletableFuture.failedFuture(deadlineExceeded());
             }
@@ -236,12 +214,17 @@ class UnaryRpc {
         return cause;
     }
 
-    <S> FailsafeExecutor<S> retryExecutor(boolean retryTransportFailures) {
-        return dev.failsafe.Failsafe.with(this.<S> createRetryPolicy(retryTransportFailures))
+    <S> FailsafeExecutor<S> retryExecutor(RetryMode mode) {
+        return dev.failsafe.Failsafe.with(this.<S> createRetryPolicy(mode))
             .with(Failsafe.vertxScheduler(grpcService.vertx()));
     }
 
     static <Req, Resp> Future<Resp> send(AuthenticatedRequest<Req, Resp> authenticated, Req message) {
+        return send(authenticated, message, Errors::isRefreshableAuthError);
+    }
+
+    static <Req, Resp> Future<Resp> send(AuthenticatedRequest<Req, Resp> authenticated, Req message,
+        BiPredicate<GrpcStatus, String> isAuthRejection) {
         var rpc = authenticated.request();
         return rpc.format(WireFormat.PROTOBUF).end(message)
             .compose(ignored -> rpc.response())
@@ -249,20 +232,9 @@ class UnaryRpc {
                 // Vert.x exceptions carry the status code. The response carries the server's message.
                 if (error instanceof InvalidStatusException status) {
                     String messageFromServer = response.statusMessage();
-                    // The election service can return an expired token as UNKNOWN. Other UNKNOWN
-                    // failures may have executed the operation and must not trigger a replay.
-                    boolean campaignTokenRejected = message instanceof io.etcd.jetcd.api.CampaignRequest
-                        && status.actualStatus() == GrpcStatus.UNKNOWN
-                        && Errors.INVALID_AUTH_TOKEN_ERROR_MESSAGE.equals(messageFromServer);
-                    boolean tokenRejected = (campaignTokenRejected
-                        || Errors.isRefreshableAuthError(status.actualStatus(), messageFromServer))
+                    boolean tokenRejected = isAuthRejection.test(status.actualStatus(), messageFromServer)
                         && authenticated.invalidateToken();
-                    boolean noEndpoint = !(message instanceof io.etcd.jetcd.api.LeaseGrantRequest)
-                        && status.actualStatus() == GrpcStatus.UNAVAILABLE
-                        && ("there is no address available".equals(messageFromServer)
-                            || "there is no connection available".equals(messageFromServer));
-                    return Future
-                        .failedFuture(new GrpcResponseException(status, messageFromServer, tokenRejected || noEndpoint));
+                    return Future.failedFuture(new GrpcResponseException(status, messageFromServer, tokenRejected));
                 }
                 return Future.failedFuture(error);
             }));
@@ -283,13 +255,16 @@ class UnaryRpc {
     static final class GrpcResponseException extends RuntimeException {
         /** The status reported by the server. */
         private final GrpcStatus status;
-        /** Whether the request was rejected before execution. */
-        private final boolean rejectedBeforeExecution;
+        private final boolean tokenRejected;
 
-        GrpcResponseException(InvalidStatusException cause, String message, boolean rejectedBeforeExecution) {
+        GrpcResponseException(InvalidStatusException cause, String message, boolean tokenRejected) {
             super(message, cause, false, false);
             this.status = cause.actualStatus();
-            this.rejectedBeforeExecution = rejectedBeforeExecution;
+            this.tokenRejected = tokenRejected;
+        }
+
+        boolean tokenRejected() {
+            return tokenRejected;
         }
 
         GrpcStatus status() {

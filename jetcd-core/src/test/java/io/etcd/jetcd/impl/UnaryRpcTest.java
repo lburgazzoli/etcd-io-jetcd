@@ -121,7 +121,7 @@ class UnaryRpcTest {
 
     @Test
     void testRetryPolicyCreationWithMaxRetries() {
-        RetryPolicy<String> policy = unary.createRetryPolicy(true);
+        RetryPolicy<String> policy = unary.createRetryPolicy(RetryMode.IDEMPOTENT);
 
         assertThat(policy).isNotNull();
         assertThat(policy.getConfig().getMaxRetries()).isEqualTo(3);
@@ -129,7 +129,7 @@ class UnaryRpcTest {
 
     @Test
     void testRetryPolicyCreationWithBackoff() {
-        RetryPolicy<String> policy = unary.createRetryPolicy(true);
+        RetryPolicy<String> policy = unary.createRetryPolicy(RetryMode.IDEMPOTENT);
 
         assertThat(policy).isNotNull();
         assertThat(policy.getConfig().getDelay()).isEqualTo(Duration.ofMillis(50));
@@ -148,7 +148,7 @@ class UnaryRpcTest {
         GrpcService serviceWithMaxDuration = new GrpcService(builder);
         UnaryRpc clientWithMaxDuration = new UnaryRpc(serviceWithMaxDuration);
 
-        RetryPolicy<String> policy = clientWithMaxDuration.createRetryPolicy(true);
+        RetryPolicy<String> policy = clientWithMaxDuration.createRetryPolicy(RetryMode.IDEMPOTENT);
 
         assertThat(policy).isNotNull();
         assertThat(policy.getConfig().getMaxDuration()).isEqualTo(Duration.ofSeconds(5));
@@ -160,7 +160,7 @@ class UnaryRpcTest {
     void testSuccessfulOperationWithoutRetry() throws Exception {
         Supplier<Future<String>> supplier = () -> createSuccessfulFuture("success");
 
-        CompletableFuture<String> result = unary.execute(supplier, s -> s, true);
+        CompletableFuture<String> result = unary.execute(supplier, s -> s, RetryMode.IDEMPOTENT);
 
         assertThat(result).succeedsWithin(5, TimeUnit.SECONDS).isEqualTo("success");
     }
@@ -169,7 +169,7 @@ class UnaryRpcTest {
     void testOperationSucceedsAfterRetries() throws Exception {
         Supplier<Future<String>> supplier = createRetryingSupplier(2, "success", GrpcStatus.UNAVAILABLE);
 
-        CompletableFuture<String> result = unary.execute(supplier, s -> s, true);
+        CompletableFuture<String> result = unary.execute(supplier, s -> s, RetryMode.IDEMPOTENT);
 
         assertThat(result).succeedsWithin(5, TimeUnit.SECONDS).isEqualTo("success");
     }
@@ -178,7 +178,7 @@ class UnaryRpcTest {
     void testOperationFailsAfterMaxRetries() {
         Supplier<Future<String>> supplier = () -> createFailedFuture(GrpcStatus.UNAVAILABLE);
 
-        CompletableFuture<String> result = unary.execute(supplier, s -> s, true);
+        CompletableFuture<String> result = unary.execute(supplier, s -> s, RetryMode.IDEMPOTENT);
 
         assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
             .hasCauseInstanceOf(InvalidStatusException.class);
@@ -191,7 +191,7 @@ class UnaryRpcTest {
         var attempts = new AtomicInteger();
         var client = new UnaryRpc(grpcService) {
             @Override
-            protected <S> RetryPolicy<S> createRetryPolicy(boolean retryTransportFailures) {
+            protected <S> RetryPolicy<S> createRetryPolicy(RetryMode mode) {
                 return RetryPolicy.<S> builder()
                     .handle(InvalidStatusException.class)
                     .withDelay(Duration.ofMillis(250))
@@ -282,12 +282,12 @@ class UnaryRpcTest {
         CompletableFuture<String> retryableResult = unary.execute(
             retryableSupplier,
             s -> s,
-            true);
+            RetryMode.IDEMPOTENT);
 
         CompletableFuture<String> nonRetryableResult = unary.execute(
             nonRetryableSupplier,
             s -> s,
-            true);
+            RetryMode.IDEMPOTENT);
 
         assertThatThrownBy(() -> retryableResult.get(5, TimeUnit.SECONDS))
             .hasCauseInstanceOf(InvalidStatusException.class);
@@ -303,7 +303,7 @@ class UnaryRpcTest {
         CompletableFuture<String> safeResult = unary.execute(
             supplier,
             s -> s,
-            true);
+            RetryMode.IDEMPOTENT);
 
         assertThat(safeResult).succeedsWithin(5, TimeUnit.SECONDS).isEqualTo("success");
 
@@ -312,7 +312,7 @@ class UnaryRpcTest {
         CompletableFuture<String> unsafeResult = unary.execute(
             unsafeSupplier,
             s -> s,
-            false);
+            RetryMode.REJECTED_ONLY);
 
         assertThatThrownBy(() -> unsafeResult.get(1, TimeUnit.SECONDS))
             .hasCauseInstanceOf(InvalidStatusException.class);
@@ -325,7 +325,7 @@ class UnaryRpcTest {
         var result = unary.execute(() -> {
             attempts.incrementAndGet();
             return Future.failedFuture(failure);
-        }, Function.identity(), false);
+        }, Function.identity(), RetryMode.REJECTED_ONLY);
 
         assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS)).cause().isSameAs(failure);
         assertThat(attempts).hasValue(1);

@@ -60,19 +60,19 @@ final class KVClient implements KV {
             io.etcd.jetcd.api.KVGrpcClient.Put,
             Requests.mapPutRequest(key, value, option, namespace),
             response -> new PutResponse(response, namespace),
-            option.autoRetry());
+            RetryMode.forWrite(option.autoRetry()));
     }
 
     @Override
     public CompletableFuture<GetResponse> get(ByteSequence key, GetOption option) {
         return rpc.execute(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
-            response -> new GetResponse(response, namespace), true);
+            response -> new GetResponse(response, namespace), RetryMode.IDEMPOTENT);
     }
 
     @Override
     public CompletableFuture<GetResponse> get(ByteSequence key, GetOption option, Duration timeout) {
         return rpc.executeWithDeadline(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
-            response -> new GetResponse(response, namespace), true, timeout);
+            response -> new GetResponse(response, namespace), RetryMode.IDEMPOTENT, timeout);
     }
 
     private io.etcd.jetcd.api.RangeRequest rangeRequest(ByteSequence key, GetOption option) {
@@ -90,7 +90,7 @@ final class KVClient implements KV {
             io.etcd.jetcd.api.KVGrpcClient.DeleteRange,
             Requests.mapDeleteRequest(key, option, namespace),
             response -> new DeleteResponse(response, namespace),
-            option.autoRetry());
+            RetryMode.forWrite(option.autoRetry()));
     }
 
     @Override
@@ -105,7 +105,7 @@ final class KVClient implements KV {
             io.etcd.jetcd.api.KVGrpcClient.Compact,
             request,
             CompactResponse::new,
-            false);
+            RetryMode.REJECTED_ONLY);
     }
 
     @Override
@@ -115,7 +115,7 @@ final class KVClient implements KV {
                 io.etcd.jetcd.api.KVGrpcClient.Txn,
                 request,
                 response -> new TxnResponse(response, namespace),
-                option.autoRetry()),
+                RetryMode.forWrite(option.autoRetry())),
             namespace);
     }
 }

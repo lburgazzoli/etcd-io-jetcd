@@ -32,6 +32,7 @@ import io.etcd.jetcd.election.ProclaimResponse;
 import io.etcd.jetcd.election.ResignResponse;
 import io.etcd.jetcd.grpc.GrpcService;
 import io.etcd.jetcd.support.CloseableClient;
+import io.etcd.jetcd.support.Errors;
 import io.etcd.jetcd.support.Util;
 import io.vertx.grpc.client.GrpcClientRequestProvider;
 import io.vertx.grpc.client.InvalidStatusException;
@@ -72,7 +73,7 @@ final class ElectionClient implements Election {
             .setLease(leaseId)
             .build();
 
-        return new Acquisition(rpc).execute(
+        return new Acquisition(rpc, ElectionClient::isCampaignAuthError).execute(
             () -> grpc.auth().request(io.etcd.jetcd.api.ElectionGrpcClient.Campaign),
             request,
             CampaignResponse::new,
@@ -100,7 +101,7 @@ final class ElectionClient implements Election {
             io.etcd.jetcd.api.ElectionGrpcClient.Proclaim,
             request,
             ProclaimResponse::new,
-            false);
+            RetryMode.REJECTED_ONLY);
     }
 
     @Override
@@ -115,7 +116,7 @@ final class ElectionClient implements Election {
             io.etcd.jetcd.api.ElectionGrpcClient.Leader,
             request,
             response -> new LeaderResponse(response, namespace),
-            true);
+            RetryMode.IDEMPOTENT);
     }
 
     @Override
@@ -162,7 +163,13 @@ final class ElectionClient implements Election {
             io.etcd.jetcd.api.ElectionGrpcClient.Resign,
             request,
             ResignResponse::new,
-            false);
+            RetryMode.REJECTED_ONLY);
+    }
+
+    private static boolean isCampaignAuthError(GrpcStatus status, String message) {
+        // Campaign can report an expired token as UNKNOWN. Other UNKNOWN failures may have granted leadership.
+        return Errors.isRefreshableAuthError(status, message)
+            || (status == GrpcStatus.UNKNOWN && Errors.INVALID_AUTH_TOKEN_ERROR_MESSAGE.equals(message));
     }
 
     private static RuntimeException convertException(Throwable error) {

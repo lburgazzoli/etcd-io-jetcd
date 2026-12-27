@@ -73,8 +73,14 @@ class LeaseGrantTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "false, false", "true, false", "false, true", "true, true" })
-    void returnsAnAmbiguousGrantFailureWithoutAllocatingAnotherLease(boolean timed, boolean disconnect) throws Exception {
+    @CsvSource({
+            "false,", "true,",
+            "false, disconnect", "true, disconnect",
+            "false, there is no address available", "true, there is no address available",
+            "false, there is no connection available", "true, there is no connection available"
+    })
+    void returnsAnAmbiguousGrantFailureWithoutAllocatingAnotherLease(boolean timed, String description) throws Exception {
+        boolean disconnect = "disconnect".equals(description);
         var allocations = new AtomicInteger();
         handleGrant(request -> request.handler(message -> {
             int id = allocations.incrementAndGet();
@@ -83,6 +89,9 @@ class LeaseGrantTest {
             } else if (disconnect) {
                 request.connection().close();
             } else {
+                if (description != null) {
+                    request.response().statusMessage(description);
+                }
                 request.response().status(GrpcStatus.UNAVAILABLE).end();
             }
         }));

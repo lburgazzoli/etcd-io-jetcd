@@ -72,7 +72,7 @@ final class LeaseClient implements Lease {
             grpcService.getAuthenticatedGrpcClient(),
             grpcService.getServiceResolver().getTarget());
         this.keepAlive = new KeepAlive();
-        this.manual = new ManualKeepAlive(grpcService, rpc.createRetryPolicy(true));
+        this.manual = new ManualKeepAlive(grpcService, rpc.createRetryPolicy(RetryMode.IDEMPOTENT));
     }
 
     @Override
@@ -81,7 +81,7 @@ final class LeaseClient implements Lease {
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseGrant,
             grantRequest(ttl),
             LeaseGrantResponse::new,
-            false);
+            RetryMode.AUTH_ONLY);
     }
 
     @Override
@@ -90,7 +90,7 @@ final class LeaseClient implements Lease {
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseGrant,
             grantRequest(ttl),
             LeaseGrantResponse::new,
-            false,
+            RetryMode.AUTH_ONLY,
             timeout);
     }
 
@@ -106,7 +106,7 @@ final class LeaseClient implements Lease {
                 .setID(leaseId)
                 .build(),
             LeaseRevokeResponse::new,
-            false);
+            RetryMode.REJECTED_ONLY);
     }
 
     @Override
@@ -122,7 +122,7 @@ final class LeaseClient implements Lease {
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseTimeToLive,
             leaseTimeToLiveRequest,
             LeaseTimeToLiveResponse::new,
-            true);
+            RetryMode.IDEMPOTENT);
     }
 
     @Override
