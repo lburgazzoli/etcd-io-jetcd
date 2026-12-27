@@ -54,7 +54,7 @@ final class LockClient extends AbstractClient implements Lock {
             .setLease(leaseId)
             .build();
 
-        return executeAcquisition(
+        return new Acquisition(this).execute(
             () -> grpc().auth().request(io.etcd.jetcd.api.lock.LockGrpcClient.Lock),
             request,
             response -> new LockResponse(response, namespace),
@@ -109,19 +109,19 @@ final class LockClient extends AbstractClient implements Lock {
             }
             var grant = io.etcd.jetcd.api.lock.LockResponse.newBuilder()
                 .setKey(key).setHeader(response.getHeader()).build();
-            return new Acquisition(new LockResponse(grant, namespace), response.getSucceeded());
+            return new TryLockResult(new LockResponse(grant, namespace), response.getSucceeded());
         }, false);
         var unused = attempt.whenComplete((grant, error) -> {
             if (error != null) {
                 result.completeExceptionally(error);
             } else if (!result.complete(grant.lock()) && grant.created()) {
-                releaseLateGrant(this::deleteUnchangedGrant, grant.lock());
+                Acquisition.releaseLateGrant(this::deleteUnchangedGrant, grant.lock());
             }
         });
         return result;
     }
 
-    private record Acquisition(LockResponse lock, boolean created) {
+    private record TryLockResult(LockResponse lock, boolean created) {
     }
 
     private CompletableFuture<?> deleteUnchangedGrant(LockResponse lock) {

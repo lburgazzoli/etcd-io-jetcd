@@ -200,7 +200,7 @@ class AbstractClientTest {
                     .build();
             }
         };
-        var result = client.executeAcquisition(() -> {
+        var result = new Acquisition(client).execute(() -> {
             attempts.incrementAndGet();
             return Future.fromCompletionStage(operation).compose(ignored -> createFailedFuture(GrpcStatus.UNAVAILABLE));
         }, io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), Function.identity(), Function.identity(),
@@ -230,7 +230,7 @@ class AbstractClientTest {
             .bind(SocketAddress.inetSocketAddress(server.actualPort(), EtcdConstants.LOCALHOST));
         var pending = new CompletableFuture<CompletableFuture<?>>();
         var released = new CompletableFuture<ByteString>();
-        var result = testClient.executeAcquisition(
+        var result = new Acquisition(testClient).execute(
             () -> Future.fromCompletionStage(pending)
                 .compose(ignored -> delegate.request(lock).map(rpc -> new AuthenticatedRequest<>(rpc, null))),
             io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), reply -> {
@@ -254,7 +254,7 @@ class AbstractClientTest {
         var requestCancelled = new CompletableFuture<Boolean>();
         var delegate = GrpcClient.client(vertx)
             .bind(SocketAddress.inetSocketAddress(server.actualPort(), EtcdConstants.LOCALHOST));
-        var result = testClient.executeAcquisition(
+        var result = new Acquisition(testClient).execute(
             () -> delegate.request(io.etcd.jetcd.api.lock.LockGrpcClient.Lock).compose(rpc -> {
                 var context = Vertx.currentContext();
                 requestCreated.complete(null);

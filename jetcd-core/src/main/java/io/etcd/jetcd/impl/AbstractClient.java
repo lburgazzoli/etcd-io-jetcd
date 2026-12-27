@@ -24,12 +24,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import io.etcd.jetcd.common.exception.ErrorCode;
 import io.etcd.jetcd.common.exception.EtcdException;
@@ -57,7 +53,6 @@ import dev.failsafe.RetryPolicyBuilder;
  * Handles Future to CompletableFuture conversion and retry execution with Failsafe.
  */
 abstract class AbstractClient {
-    private static final Logger LOG = LoggerFactory.getLogger(AbstractClient.class);
     private final GrpcService grpcService;
 
     protected AbstractClient(GrpcService grpcService) {
@@ -218,53 +213,7 @@ abstract class AbstractClient {
         return result;
     }
 
-    protected <Req, Resp, T> CompletableFuture<T> executeAcquisition(
-        Supplier<Future<AuthenticatedRequest<Req, Resp>>> requestSupplier,
-        Req request,
-        Function<Resp, T> resultConvert,
-        Function<Throwable, Throwable> exceptionConvert,
-        Function<T, CompletableFuture<?>> releaseGrant,
-        Runnable removeWaiter) {
-
-        var result = new CompletableFuture<T>();
-        var responseReceived = new AtomicBoolean();
-        // An ambiguous transport failure may have already granted ownership.
-        var execution = this.<Void> retryExecutor(false)
-            .getStageAsync(attempt -> prepareRequest(requestSupplier, result, attempt).compose(authenticated -> {
-                var reply = send(authenticated, request);
-                if (grpcService.auth().requiresAuth()) {
-                    reply.onFailure(error -> {
-                        if (attempt.isCancelled()) {
-                            removeWaiter.run();
-                        }
-                    });
-                }
-                // Observe a late grant before Failsafe can discard a cancelled attempt.
-                return reply.<Void> map(response -> {
-                    responseReceived.set(true);
-                    T grant = resultConvert.apply(response);
-                    if (!result.complete(grant)) {
-                        releaseLateGrant(releaseGrant, grant);
-                    }
-                    return null;
-                });
-            }).toCompletionStage());
-
-        var unusedCancellation = result.whenComplete((value, error) -> {
-            // completeOnTimeout can finish normally without receiving a grant.
-            if (error != null || !responseReceived.get()) {
-                execution.cancel(false);
-            }
-        });
-        var unusedCompletion = execution.whenComplete((ignored, error) -> {
-            if (error != null && !result.isDone()) {
-                result.completeExceptionally(exceptionConvert.apply(unwrapCompletion(error)));
-            }
-        });
-        return result;
-    }
-
-    private <Req, Resp> Future<AuthenticatedRequest<Req, Resp>> prepareRequest(
+    <Req, Resp> Future<AuthenticatedRequest<Req, Resp>> prepareRequest(
         Supplier<Future<AuthenticatedRequest<Req, Resp>>> requestSupplier,
         CompletableFuture<?> result,
         ExecutionContext<?> attempt) {
@@ -286,18 +235,6 @@ abstract class AbstractClient {
         });
     }
 
-    protected static <T> void releaseLateGrant(Function<T, CompletableFuture<?>> release, T value) {
-        try {
-            var unused = release.apply(value).whenComplete((ignored, error) -> {
-                if (error != null) {
-                    LOG.warn("Failed to release a grant after cancellation", error);
-                }
-            });
-        } catch (RuntimeException error) {
-            LOG.warn("Failed to release a grant after cancellation", error);
-        }
-    }
-
     private static boolean hasExpired(Timer deadline) {
         return deadline.getDelay(TimeUnit.NANOSECONDS) <= 0;
     }
@@ -314,7 +251,7 @@ abstract class AbstractClient {
         return cause;
     }
 
-    private <S> FailsafeExecutor<S> retryExecutor(boolean retryTransportFailures) {
+    <S> FailsafeExecutor<S> retryExecutor(boolean retryTransportFailures) {
         return dev.failsafe.Failsafe.with(this.<S> createRetryPolicy(retryTransportFailures))
             .with(Failsafe.vertxScheduler(grpcService.vertx()));
     }
@@ -350,7 +287,7 @@ abstract class AbstractClient {
         return error instanceof GrpcResponseException ? error.getCause() : error;
     }
 
-    private static Throwable unwrapCompletion(Throwable error) {
+    static Throwable unwrapCompletion(Throwable error) {
         while (error instanceof CompletionException && error.getCause() != null) {
             error = error.getCause();
         }
