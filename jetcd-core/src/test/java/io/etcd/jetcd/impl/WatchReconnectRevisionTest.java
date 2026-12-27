@@ -47,6 +47,7 @@ import io.etcd.jetcd.watch.WatchResponse;
 import io.vertx.core.Context;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.ThreadingModel;
 import io.vertx.core.VerticleBase;
 import io.vertx.core.Vertx;
@@ -263,11 +264,11 @@ class WatchReconnectRevisionTest {
             var initial = nextSubscription(subscriptions, 0);
             watcher.requestProgress();
             watcher.requestProgress();
-            assertThat(initial.progressRequestCount()).isZero();
+            assertThat(initial.progressRequestCount(vertx)).isZero();
 
             acknowledge(initial, responses, 10);
             assertThat(nextResponse(responses).isProgressNotify()).isTrue();
-            assertThat(initial.progressRequestCount()).isOne();
+            assertThat(initial.progressRequestCount(vertx)).isOne();
             await(initial.connection().close());
             acknowledge(nextSubscription(subscriptions, 26), responses, 30);
             assertThat(watcher.isClosed()).isFalse();
@@ -600,9 +601,12 @@ class WatchReconnectRevisionTest {
         GrpcServerResponse<io.etcd.jetcd.api.WatchRequest, io.etcd.jetcd.api.WatchResponse> stream, HttpConnection connection,
         String requireLeader, AtomicInteger progressRequests, CompletableFuture<GrpcError> cancelled) {
 
-        int progressRequestCount() throws Exception {
-            // On the shared event loop, the HTTP/2 ping reply follows earlier client writes.
-            await(connection.ping(Buffer.buffer().appendLong(0)));
+        int progressRequestCount(Vertx vertx) throws Exception {
+            // Queue the ping after the client writes on the shared event loop. This also lets
+            // Vert.x register its reply handler before the loop can process the acknowledgment.
+            Promise<Buffer> pong = Promise.promise();
+            vertx.runOnContext(ignored -> connection.ping(Buffer.buffer().appendLong(0)).onComplete(pong));
+            await(pong.future());
             return progressRequests.get();
         }
     }
