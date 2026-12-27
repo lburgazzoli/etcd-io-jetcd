@@ -220,6 +220,41 @@ class SnapshotStreamingTest {
     }
 
     @Test
+    void closingSnapshotCancelsTransportAndReportsPartialTransferAfterRunningCallback() throws Exception {
+        var started = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var cancelled = new CompletableFuture<Throwable>();
+        var terminal = new CompletableFuture<Throwable>();
+        var chunks = new AtomicInteger();
+
+        try (Client client = startServer(response -> {
+            response.exceptionHandler(cancelled::complete);
+            response.write(chunk("first")).compose(v -> response.write(chunk("next")));
+        })) {
+            var handle = client.getMaintenanceClient().snapshot(response -> {
+                chunks.incrementAndGet();
+                started.complete(null);
+                release.orTimeout(10, TimeUnit.SECONDS).join();
+            }, terminal::complete, () -> terminal.complete(null));
+
+            try {
+                started.get(5, TimeUnit.SECONDS);
+                handle.close();
+                handle.close();
+                assertThat(cancelled.get(5, TimeUnit.SECONDS)).isInstanceOfSatisfying(GrpcErrorException.class,
+                    error -> assertThat(error.error()).isEqualTo(GrpcError.CANCELLED));
+                assertThat(terminal).isNotDone();
+            } finally {
+                release.complete(null);
+            }
+
+            assertThat(terminal.get(5, TimeUnit.SECONDS)).isInstanceOfSatisfying(EtcdException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CANCELLED));
+            assertThat(chunks).hasValue(1);
+        }
+    }
+
+    @Test
     void cancelsSnapshotWhenListenerThrows() throws Exception {
         var cancelSeen = new CompletableFuture<Throwable>();
         var terminal = new CompletableFuture<Throwable>();

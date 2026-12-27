@@ -130,38 +130,45 @@ public interface Maintenance extends CloseableClient {
      * The next chunk is requested after the current callback returns. If a chunk callback throws, the snapshot is canceled
      * and the listener receives the error.
      *
-     * @param listener a listener for snapshot data chunks
+     * Closing the handle cancels the transfer. After any running callback returns, the listener
+     * receives {@link io.etcd.jetcd.common.exception.ErrorCode#CANCELLED} instead of normal completion.
+     *
+     * @param  listener a listener for snapshot data chunks
+     * @return          the handle for this snapshot
      */
-    void snapshot(Listener listener);
+    CloseableClient snapshot(Listener listener);
 
     /**
      * Retrieves a backend snapshot as a stream of chunks. See {@link #snapshot(Listener)} for callback delivery.
      *
-     * @param onNext the on next consumer
+     * @param  onNext the on next consumer
+     * @return        the handle for this snapshot
      */
-    default void snapshot(Consumer<SnapshotResponse> onNext) {
-        snapshot(listener(onNext));
+    default CloseableClient snapshot(Consumer<SnapshotResponse> onNext) {
+        return snapshot(listener(onNext));
     }
 
     /**
      * Retrieves a backend snapshot as a stream of chunks. See {@link #snapshot(Listener)} for callback delivery.
      *
-     * @param onNext  the on next consumer
-     * @param onError the on error consumer
+     * @param  onNext  the on next consumer
+     * @param  onError the on error consumer
+     * @return         the handle for this snapshot
      */
-    default void snapshot(Consumer<SnapshotResponse> onNext, Consumer<Throwable> onError) {
-        snapshot(listener(onNext, onError));
+    default CloseableClient snapshot(Consumer<SnapshotResponse> onNext, Consumer<Throwable> onError) {
+        return snapshot(listener(onNext, onError));
     }
 
     /**
      * Retrieves a backend snapshot as a stream of chunks. See {@link #snapshot(Listener)} for callback delivery.
      *
-     * @param onNext      the on next consumer
-     * @param onError     the on error consumer
-     * @param onCompleted the on completion runnable
+     * @param  onNext      the on next consumer
+     * @param  onError     the on error consumer
+     * @param  onCompleted the on completion runnable
+     * @return             the handle for this snapshot
      */
-    default void snapshot(Consumer<SnapshotResponse> onNext, Consumer<Throwable> onError, Runnable onCompleted) {
-        snapshot(listener(onNext, onError, onCompleted));
+    default CloseableClient snapshot(Consumer<SnapshotResponse> onNext, Consumer<Throwable> onError, Runnable onCompleted) {
+        return snapshot(listener(onNext, onError, onCompleted));
     }
 
     /**

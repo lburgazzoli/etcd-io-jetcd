@@ -23,7 +23,9 @@ even if you only use the KV client. The Maven coordinate remains `io.etcd:jetcd-
    `Client.builder(url)` and remove `useVertx()`. Configure TLS through
    `httpClientOptions(...)` and pass credentials as `SecureByteSequence` values.
 3. **Update callers.** Replace gRPC `StreamObserver` callbacks with jetcd listeners
-   or callback overloads. Use record accessors such as `event.keyValue()` in place
+   or callback overloads. Keep the handles returned by `Election.observe` and
+   listener-based `Maintenance.snapshot` to cancel individual streams.
+   Use record accessors such as `event.keyValue()` in place
    of `event.getKeyValue()`.
 4. **Recheck failure handling.** Review retries before replaying writes, cancel
    abandoned lock and election requests, and test watch recovery against your

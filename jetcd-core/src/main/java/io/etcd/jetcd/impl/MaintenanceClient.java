@@ -23,6 +23,8 @@ import java.util.function.Function;
 
 import io.etcd.jetcd.Maintenance;
 import io.etcd.jetcd.common.exception.ClosedClientException;
+import io.etcd.jetcd.common.exception.ErrorCode;
+import io.etcd.jetcd.common.exception.EtcdExceptionFactory;
 import io.etcd.jetcd.grpc.GrpcService;
 import io.etcd.jetcd.maintenance.AlarmResponse;
 import io.etcd.jetcd.maintenance.DefragmentResponse;
@@ -31,6 +33,7 @@ import io.etcd.jetcd.maintenance.HashResponse;
 import io.etcd.jetcd.maintenance.MoveLeaderResponse;
 import io.etcd.jetcd.maintenance.SnapshotResponse;
 import io.etcd.jetcd.maintenance.StatusResponse;
+import io.etcd.jetcd.support.CloseableClient;
 import io.vertx.core.Future;
 import io.vertx.grpc.client.GrpcClientRequestProvider;
 
@@ -124,23 +127,22 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
     @Override
     public CompletableFuture<Long> snapshot(OutputStream outputStream) {
         var bytes = new AtomicLong();
-        return completable(transferSnapshot(chunk -> {
-            var blob = chunk.getBlob();
-            blob.writeTo(outputStream);
-            bytes.addAndGet(blob.size());
-        }), ignored -> bytes.get());
+        return completable(ServerStreamingCall.consume(requests, io.etcd.jetcd.api.MaintenanceGrpcClient.Snapshot,
+            io.etcd.jetcd.api.SnapshotRequest.getDefaultInstance(), chunk -> {
+                var blob = chunk.getBlob();
+                blob.writeTo(outputStream);
+                bytes.addAndGet(blob.size());
+            }), ignored -> bytes.get());
     }
 
     @Override
-    public void snapshot(Maintenance.Listener listener) {
+    public CloseableClient snapshot(Maintenance.Listener listener) {
         requireNonNull(listener, "listener should not be null");
-        ServerStreamingCall.notifyListener(grpc().vertx(),
-            transferSnapshot(chunk -> listener.onNext(new SnapshotResponse(chunk))),
+        var handle = new ServerStreamingCall.Handle(grpc().vertx(),
+            () -> listener.onError(EtcdExceptionFactory.newEtcdException(ErrorCode.CANCELLED, "Snapshot cancelled")));
+        handle.start(requests.request(io.etcd.jetcd.api.MaintenanceGrpcClient.Snapshot),
+            io.etcd.jetcd.api.SnapshotRequest.getDefaultInstance(), chunk -> listener.onNext(new SnapshotResponse(chunk)),
             listener::onError, listener::onCompleted);
-    }
-
-    private Future<Void> transferSnapshot(ServerStreamingCall.MessageHandler<io.etcd.jetcd.api.SnapshotResponse> handler) {
-        return ServerStreamingCall.consume(requests, io.etcd.jetcd.api.MaintenanceGrpcClient.Snapshot,
-            io.etcd.jetcd.api.SnapshotRequest.getDefaultInstance(), handler);
+        return handle;
     }
 }

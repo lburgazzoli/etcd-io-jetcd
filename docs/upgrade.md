@@ -118,7 +118,9 @@ on a new stream within the same retry budget. A clean end without a
 reply fails pending calls with `UNAVAILABLE`. Cancel the future to stop queued
 work and retries. A renewal already sent can still take effect.
 
-Other streaming APIs use the same listener pattern. Migrate `snapshot(StreamObserver<SnapshotResponse>)` to `snapshot(Maintenance.Listener)` or the callback overload. If you only need to write a backup, use `snapshot(OutputStream)` and close the caller-owned stream after the future completes. For a watch that must observe a subsequent write, use `watchAsync(...)` and chain the write after etcd confirms the watch. Keep the returned watcher so you can close it. [Watch behavior](design/watch.md)
+Other streaming APIs use the same listener pattern. Migrate `snapshot(StreamObserver<SnapshotResponse>)` to `snapshot(Maintenance.Listener)` or the callback overload. Listener and callback overloads now return a `CloseableClient`. Recompile callers and update custom implementations. Closing the handle before completion reports `CANCELLED` to the error callback. Discard any partial backup.
+
+If you only need to write a backup, use `snapshot(OutputStream)` and close the caller-owned stream after the future completes. For a watch that must observe a subsequent write, use `watchAsync(...)` and chain the write after etcd confirms the watch. Keep the returned watcher so you can close it. [Watch behavior](design/watch.md)
 
 If you used an earlier Vert.x snapshot, recompile watch listeners against the
 `WatchState` enum. Replace record checks such as `state instanceof WatchState.Watching`

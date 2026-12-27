@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 
 import io.etcd.jetcd.common.exception.EtcdExceptionFactory;
 import io.etcd.jetcd.common.exception.Exceptions;
+import io.etcd.jetcd.support.CloseableClient;
 import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
@@ -62,21 +63,69 @@ final class ServerStreamingCall<Resp> {
         return requests.request(method).compose(stream -> consume(stream, request, handler));
     }
 
-    static <Req, Resp> Future<Void> consume(GrpcClientRequest<Req, Resp> stream, Req request, MessageHandler<Resp> handler) {
+    private static <Req, Resp> Future<Void> consume(GrpcClientRequest<Req, Resp> stream, Req request,
+        MessageHandler<Resp> handler) {
         return stream.format(WireFormat.PROTOBUF).end(request)
             .compose(ignored -> stream.response()
                 .compose(response -> new ServerStreamingCall<>(response, handler).start()));
     }
 
-    static void notifyListener(Vertx vertx, Future<Void> stream, Consumer<Throwable> onError, Runnable onCompleted) {
-        stream.transform(outcome -> vertx.<Void> executeBlocking(() -> {
-            if (outcome.succeeded()) {
-                onCompleted.run();
-            } else {
-                onError.accept(EtcdExceptionFactory.toEtcdException(outcome.cause()));
+    /** Serializes local cancellation with callbacks, including when the request is still opening. */
+    static final class Handle implements CloseableClient {
+        private final Object callbacks = new Object();
+        private final Promise<Runnable> terminal = Promise.promise();
+        private final Runnable onCancel;
+        private GrpcClientRequest<?, ?> active;
+
+        Handle(Vertx vertx, Runnable onCancel) {
+            this.onCancel = onCancel;
+            terminal.future().compose(callback -> vertx.<Void> executeBlocking(() -> {
+                synchronized (callbacks) {
+                    callback.run();
+                }
+                return null;
+            }, false)).onFailure(error -> LOG.warn("gRPC stream terminal callback failed", error));
+        }
+
+        <Req, Resp> void start(Future<GrpcClientRequest<Req, Resp>> opening, Req request,
+            Consumer<Resp> onNext, Consumer<Throwable> onError, Runnable onCompleted) {
+            opening.compose(stream -> {
+                synchronized (this) {
+                    if (terminal.future().isComplete()) {
+                        stream.cancel();
+                        return Future.<Void> succeededFuture();
+                    }
+                    active = stream;
+                    return consume(stream, request, value -> {
+                        synchronized (callbacks) {
+                            if (!terminal.future().isComplete()) {
+                                onNext.accept(value);
+                            }
+                        }
+                    });
+                }
+            }).onComplete(outcome -> {
+                synchronized (this) {
+                    active = null;
+                }
+                if (outcome.succeeded()) {
+                    terminal.tryComplete(onCompleted);
+                } else {
+                    terminal.tryComplete(() -> onError.accept(EtcdExceptionFactory.toEtcdException(outcome.cause())));
+                }
+            });
+        }
+
+        void onEnd(Runnable cleanup) {
+            terminal.future().onComplete(ignored -> cleanup.run());
+        }
+
+        @Override
+        public synchronized void close() {
+            if (terminal.tryComplete(onCancel) && active != null) {
+                active.cancel();
             }
-            return null;
-        }, false)).onFailure(error -> LOG.warn("gRPC stream terminal callback failed", error));
+        }
     }
 
     private Future<Void> start() {

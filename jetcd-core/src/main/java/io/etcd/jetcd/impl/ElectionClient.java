@@ -33,9 +33,6 @@ import io.etcd.jetcd.election.ResignResponse;
 import io.etcd.jetcd.grpc.GrpcService;
 import io.etcd.jetcd.support.CloseableClient;
 import io.etcd.jetcd.support.Util;
-import io.vertx.core.Future;
-import io.vertx.core.Promise;
-import io.vertx.grpc.client.GrpcClientRequest;
 import io.vertx.grpc.client.GrpcClientRequestProvider;
 import io.vertx.grpc.client.InvalidStatusException;
 import io.vertx.grpc.common.GrpcStatus;
@@ -51,7 +48,7 @@ final class ElectionClient extends AbstractClient implements Election {
 
     private final GrpcClientRequestProvider requests;
     private final ByteSequence namespace;
-    private final Set<Observation> observations = ConcurrentHashMap.newKeySet();
+    private final Set<ServerStreamingCall.Handle> observations = ConcurrentHashMap.newKeySet();
     private boolean closed;
 
     ElectionClient(GrpcService grpcService) {
@@ -133,66 +130,18 @@ final class ElectionClient extends AbstractClient implements Election {
             .setName(Util.prefixNamespace(electionName, namespace))
             .build();
 
-        var observation = new Observation(listener);
+        var observation = new ServerStreamingCall.Handle(grpc().vertx(), listener::onCompleted);
+        observation.start(requests.request(io.etcd.jetcd.api.ElectionGrpcClient.Observe), request,
+            value -> listener.onNext(new LeaderResponse(value, namespace)), listener::onError, listener::onCompleted);
         observations.add(observation);
-        observation.start(request);
+        observation.onEnd(() -> observations.remove(observation));
         return observation;
     }
 
     @Override
     public synchronized void close() {
         closed = true;
-        observations.forEach(Observation::close);
-    }
-
-    private final class Observation implements CloseableClient {
-        private final Listener listener;
-        private final Object callbacks = new Object();
-        private final Promise<Void> end = Promise.promise();
-        private GrpcClientRequest<?, ?> active;
-
-        Observation(Listener listener) {
-            this.listener = listener;
-        }
-
-        void start(io.etcd.jetcd.api.LeaderRequest request) {
-            ServerStreamingCall.notifyListener(grpc().vertx(), end.future(), listener::onError, () -> {
-                // A local cancellation can race with a running proclamation callback.
-                synchronized (callbacks) {
-                    listener.onCompleted();
-                }
-            });
-            end.future().onComplete(ignored -> observations.remove(this));
-            requests.request(io.etcd.jetcd.api.ElectionGrpcClient.Observe).compose(stream -> {
-                synchronized (this) {
-                    if (end.future().isComplete()) {
-                        stream.cancel();
-                        return Future.<Void> succeededFuture();
-                    }
-                    active = stream;
-                    return ServerStreamingCall.consume(stream, request, value -> {
-                        synchronized (callbacks) {
-                            if (!end.future().isComplete()) {
-                                listener.onNext(new LeaderResponse(value, namespace));
-                            }
-                        }
-                    });
-                }
-            }).onComplete(outcome -> {
-                if (outcome.succeeded()) {
-                    end.tryComplete();
-                } else {
-                    end.tryFail(outcome.cause());
-                }
-            });
-        }
-
-        @Override
-        public synchronized void close() {
-            if (end.tryComplete() && active != null) {
-                active.cancel();
-            }
-        }
+        observations.forEach(CloseableClient::close);
     }
 
     @Override
