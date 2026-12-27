@@ -46,7 +46,7 @@ final class WatchStateMachine {
         /**
          * Called when reconnection should be attempted.
          */
-        void onReconnect();
+        void onReconnect(Throwable cause);
 
         /**
          * Called when watcher should be cleaned up.
@@ -139,7 +139,7 @@ final class WatchStateMachine {
         }
         handler.onError(error);
         transitionTo(WatchState.RECONNECTING);
-        handler.onReconnect();
+        handler.onReconnect(error);
     }
 
     /**

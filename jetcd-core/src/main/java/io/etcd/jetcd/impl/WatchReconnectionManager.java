@@ -54,16 +54,18 @@ final class WatchReconnectionManager {
      * Retries until the server confirms the subscription. Only exhaustion of the
      * retry budget is reported here. The watch handles confirmation in onReady().
      */
-    void attemptReconnection(Supplier<CompletableFuture<Void>> subscribe, Consumer<Throwable> onFailure) {
+    void attemptReconnection(Throwable cause, Supplier<CompletableFuture<Void>> subscribe, Consumer<Throwable> onFailure) {
+        Objects.requireNonNull(cause, "cause");
         Objects.requireNonNull(onFailure, "onFailure");
 
         if (isReconnecting()) {
             return;
         }
 
+        // Count the failed stream as the initial attempt so the first replacement observes the backoff.
         var attempt = dev.failsafe.Failsafe.with(retryPolicy)
             .with(Failsafe.vertxScheduler(context))
-            .getStageAsync(subscribe::get);
+            .getStageAsync(execution -> execution.isFirstAttempt() ? CompletableFuture.failedFuture(cause) : subscribe.get());
         reconnectFuture = attempt;
         // The original future owns cancellation and identifies which attempt completed.
         @SuppressWarnings("ReferenceEquality")

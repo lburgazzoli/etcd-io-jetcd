@@ -68,7 +68,6 @@ final class WatchConnection implements Watch.Watcher, WatchStream.Handler, Watch
     private boolean callbackRunning;
     private boolean reconnectReady;
     private CompletableFuture<Void> subscription;
-    private Throwable streamFailure;
     private boolean pendingProgressRequest;
     private long revision;
 
@@ -189,17 +188,15 @@ final class WatchConnection implements Watch.Watcher, WatchStream.Handler, Watch
     }
 
     @Override
-    public void onReconnect() {
+    public void onReconnect(Throwable cause) {
         var ignored = disconnect();
         if (subscription != null) {
             var failed = subscription;
             subscription = null;
-            failed.completeExceptionally(streamFailure);
-            streamFailure = null;
+            failed.completeExceptionally(cause);
             return;
         }
-        // Count the original failure so the first replacement also observes the backoff.
-        reconnectionManager.attemptReconnection(this::resubscribe, stateMachine::reconnectFailed);
+        reconnectionManager.attemptReconnection(cause, this::resubscribe, stateMachine::reconnectFailed);
     }
 
     private void onRetry(RetryContext retry) {
@@ -209,11 +206,6 @@ final class WatchConnection implements Watch.Watcher, WatchStream.Handler, Watch
     }
 
     private CompletableFuture<Void> resubscribe() {
-        if (streamFailure != null) {
-            Throwable failure = streamFailure;
-            streamFailure = null;
-            return CompletableFuture.failedFuture(failure);
-        }
         var attempt = new CompletableFuture<Void>();
         subscription = attempt;
         reconnectReady = true;
@@ -245,8 +237,6 @@ final class WatchConnection implements Watch.Watcher, WatchStream.Handler, Watch
         notifyListener(() -> listener.onError(etcdException));
         if (stateMachine.isClosed()) {
             readyFuture.completeExceptionally(error);
-        } else {
-            streamFailure = error;
         }
     }
 

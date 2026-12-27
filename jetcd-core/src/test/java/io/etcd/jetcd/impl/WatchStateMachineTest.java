@@ -107,7 +107,8 @@ class WatchStateMachineTest {
         stateMachine.streamError(error);
         stateMachine.streamError(new RuntimeException("duplicate failure"));
         assertThat(handler.events).containsExactly("onError", "onStateChange", "onReconnect");
-        assertThat(handler.lastError).isEqualTo(error);
+        assertThat(handler.lastError).isSameAs(error);
+        assertThat(handler.reconnectCause).isSameAs(error);
         assertThat(stateMachine.currentState()).isEqualTo(WatchState.RECONNECTING);
     }
 
@@ -275,12 +276,14 @@ class WatchStateMachineTest {
     private static class TestHandler implements WatchStateMachine.Handler {
         final List<String> events = new ArrayList<>();
         volatile Throwable lastError;
+        volatile Throwable reconnectCause;
         volatile WatchState lastOldState;
         volatile WatchState lastNewState;
 
         void clear() {
             events.clear();
             lastError = null;
+            reconnectCause = null;
             lastOldState = null;
             lastNewState = null;
         }
@@ -301,7 +304,8 @@ class WatchStateMachineTest {
         }
 
         @Override
-        public void onReconnect() {
+        public void onReconnect(Throwable cause) {
+            reconnectCause = cause;
             events.add("onReconnect");
         }
 

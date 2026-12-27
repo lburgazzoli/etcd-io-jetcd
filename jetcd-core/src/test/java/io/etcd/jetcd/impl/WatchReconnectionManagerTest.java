@@ -43,6 +43,7 @@ import static org.awaitility.Awaitility.await;
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 public class WatchReconnectionManagerTest {
 
+    private final Throwable disconnect = new IllegalStateException("original stream failed");
     private final List<RetryContext> retries = new CopyOnWriteArrayList<>();
     private final CompletableFuture<Throwable> reconnectFailure = new CompletableFuture<>();
     private Vertx vertx;
@@ -73,13 +74,28 @@ public class WatchReconnectionManagerTest {
         var manager = manager(WatchOption.DEFAULT);
         var attempts = new AtomicInteger();
 
-        manager.attemptReconnection(() -> {
+        manager.attemptReconnection(disconnect, () -> {
             attempts.incrementAndGet();
             return CompletableFuture.completedFuture(null);
         }, reconnectFailure::complete);
 
         awaitSuccess(manager);
         assertThat(attempts).hasValue(1);
+        assertThat(retries).containsExactly(new RetryContext(1, WatchOption.DEFAULT.maxReconnectAttempts(), disconnect));
+    }
+
+    @Test
+    void zeroRetriesReportTheOriginalFailureWithoutResubscribing() throws Exception {
+        var manager = manager(WatchOption.builder().withMaxReconnectAttempts(0).build());
+        var attempts = new AtomicInteger();
+
+        manager.attemptReconnection(disconnect, () -> {
+            attempts.incrementAndGet();
+            return CompletableFuture.completedFuture(null);
+        }, reconnectFailure::complete);
+
+        assertThat(reconnectFailure.get(5, TimeUnit.SECONDS)).isSameAs(disconnect);
+        assertThat(attempts).hasValue(0);
         assertThat(retries).isEmpty();
     }
 
@@ -93,7 +109,7 @@ public class WatchReconnectionManagerTest {
             .withReconnectJitter(Duration.ofMillis(25))
             .build());
 
-        manager.attemptReconnection(() -> {
+        manager.attemptReconnection(disconnect, () -> {
             if (attempts.incrementAndGet() < 3) {
                 throw new IllegalStateException("disconnected");
             }
@@ -101,7 +117,7 @@ public class WatchReconnectionManagerTest {
         }, reconnectFailure::complete);
 
         awaitSuccess(manager);
-        assertThat(retries).hasSize(2);
+        assertThat(retries).hasSize(3);
         assertThat(attempts).hasValue(3);
     }
 
@@ -115,11 +131,12 @@ public class WatchReconnectionManagerTest {
             .build());
         var attempts = new AtomicInteger();
 
-        manager.attemptReconnection(() -> {
+        manager.attemptReconnection(disconnect, () -> {
             throw new IllegalStateException("failure " + attempts.incrementAndGet());
         }, reconnectFailure::complete);
 
-        assertThat(reconnectFailure.get(5, TimeUnit.SECONDS)).hasMessage("failure 4");
+        assertThat(reconnectFailure.get(5, TimeUnit.SECONDS)).hasMessage("failure 3");
+        assertThat(attempts).hasValue(3);
         assertThat(retries).hasSize(3);
         assertThat(manager.isReconnecting()).isFalse();
     }
@@ -130,12 +147,12 @@ public class WatchReconnectionManagerTest {
         var pending = new CompletableFuture<Void>();
         var attempts = new AtomicInteger();
 
-        manager.attemptReconnection(() -> {
+        manager.attemptReconnection(disconnect, () -> {
             attempts.incrementAndGet();
             return pending;
         }, reconnectFailure::complete);
         await().atMost(5, TimeUnit.SECONDS).until(() -> attempts.get() == 1);
-        manager.attemptReconnection(() -> {
+        manager.attemptReconnection(disconnect, () -> {
             attempts.incrementAndGet();
             return CompletableFuture.completedFuture(null);
         }, reconnectFailure::complete);
@@ -155,16 +172,17 @@ public class WatchReconnectionManagerTest {
             .build());
         var attempts = new AtomicInteger();
         var pending = new CompletableFuture<Void>();
-        manager.attemptReconnection(() -> attempts.incrementAndGet() == 1
-            ? CompletableFuture.failedFuture(new IllegalStateException("disconnected"))
-            : pending, reconnectFailure::complete);
+        manager.attemptReconnection(disconnect, () -> {
+            attempts.incrementAndGet();
+            return pending;
+        }, reconnectFailure::complete);
 
-        await().atMost(5, TimeUnit.SECONDS).until(() -> attempts.get() == 2);
+        await().atMost(5, TimeUnit.SECONDS).until(() -> attempts.get() == 1);
         manager.cancelReconnection();
         pending.completeExceptionally(new IllegalStateException("late failure"));
         assertThat(manager.isReconnecting()).isFalse();
         await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-            assertThat(attempts).hasValue(2);
+            assertThat(attempts).hasValue(1);
             assertThat(reconnectFailure).isNotDone();
         });
     }
@@ -186,11 +204,11 @@ public class WatchReconnectionManagerTest {
             .withReconnectJitter(Duration.ofMillis(50))
             .build());
 
-        manager.attemptReconnection(() -> CompletableFuture.failedFuture(failure), reconnectFailure::complete);
+        manager.attemptReconnection(disconnect, () -> CompletableFuture.failedFuture(failure), reconnectFailure::complete);
 
         assertThat(reconnectFailure.get(5, TimeUnit.SECONDS)).isSameAs(failure);
         assertThat(retries).containsExactly(
-            new RetryContext(1, 3, failure),
+            new RetryContext(1, 3, disconnect),
             new RetryContext(2, 3, failure),
             new RetryContext(3, 3, failure));
         assertThat(retries).extracting(RetryContext::isLastAttempt).containsExactly(false, false, true);
@@ -209,7 +227,7 @@ public class WatchReconnectionManagerTest {
         var manager = new WatchReconnectionManager(vertx.getOrCreateContext(), option,
             retry -> retryTimestamps.add(System.currentTimeMillis()));
 
-        manager.attemptReconnection(() -> {
+        manager.attemptReconnection(disconnect, () -> {
             if (attempts.incrementAndGet() < 5) {
                 return CompletableFuture.failedFuture(new IllegalStateException("disconnected"));
             }
@@ -217,7 +235,7 @@ public class WatchReconnectionManagerTest {
         }, reconnectFailure::complete);
 
         awaitSuccess(manager);
-        assertThat(retryTimestamps).hasSize(4);
+        assertThat(retryTimestamps).hasSize(5);
 
         // Verify jitter is applied - delays should vary
         List<Long> delays = new ArrayList<>();
@@ -252,13 +270,13 @@ public class WatchReconnectionManagerTest {
             .withInitialReconnectDelay(Duration.ofMillis(10)).withMaxReconnectDelay(Duration.ofMillis(20))
             .withReconnectJitter(Duration.ofMillis(1)).build());
         var attempts = new AtomicInteger();
-        manager.attemptReconnection(() -> attempts.incrementAndGet() <= 12
+        manager.attemptReconnection(disconnect, () -> attempts.incrementAndGet() <= 12
             ? CompletableFuture.failedFuture(new IllegalStateException("disconnected"))
             : CompletableFuture.completedFuture(null), reconnectFailure::complete);
 
         awaitSuccess(manager);
         assertThat(attempts).hasValue(13);
-        assertThat(retries).hasSize(12).noneMatch(RetryContext::isLastAttempt);
+        assertThat(retries).hasSize(13).noneMatch(RetryContext::isLastAttempt);
     }
 
     @Test
