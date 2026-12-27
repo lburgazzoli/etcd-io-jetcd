@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -92,6 +93,32 @@ class LeaseKeepAliveStreamEndTest {
             assertThat(streamsOpened).hasValue(2);
             assertThat(listenerError).hasValue(null);
         });
+    }
+
+    @Test
+    void closingARegistrationTwiceLeavesOtherListenersOnTheLeaseActive() throws Exception {
+        var responding = new AtomicBoolean();
+        Lease lease = startServer(new VertxOptions(), request -> {
+            request.handler(message -> {
+                if (responding.get()) {
+                    request.response().write(heartbeat(message.getID(), 1, 3));
+                }
+            });
+            request.endHandler(ignored -> request.response().end());
+        });
+
+        var cancelled = new CompletableFuture<LeaseKeepAliveResponse>();
+        var active = new CompletableFuture<LeaseKeepAliveResponse>();
+        var registration = lease.keepAlive(1, cancelled::complete, cancelled::completeExceptionally);
+        lease.keepAlive(1, active::complete, active::completeExceptionally);
+
+        registration.close();
+        registration.close();
+        responding.set(true);
+
+        assertThat(active.get(5, TimeUnit.SECONDS).getID()).isEqualTo(1);
+        lease.close();
+        assertThat(cancelled).isNotDone();
     }
 
     @Test
