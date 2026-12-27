@@ -64,6 +64,17 @@ public abstract class Op {
     abstract RequestOp toRequestOp(ByteSequence namespace);
 
     /**
+     * Creates a put operation with default options.
+     *
+     * @param  key   the key
+     * @param  value the value
+     * @return       the put operation
+     */
+    public static PutOp put(ByteSequence key, ByteSequence value) {
+        return put(key, value, PutOption.DEFAULT);
+    }
+
+    /**
      * Creates a put operation.
      *
      * @param  key    the key
@@ -76,6 +87,16 @@ public abstract class Op {
     }
 
     /**
+     * Creates a get operation with default options.
+     *
+     * @param  key the key
+     * @return     the get operation
+     */
+    public static GetOp get(ByteSequence key) {
+        return get(key, GetOption.DEFAULT);
+    }
+
+    /**
      * Creates a get operation.
      *
      * @param  key    the key
@@ -84,6 +105,16 @@ public abstract class Op {
      */
     public static GetOp get(ByteSequence key, GetOption option) {
         return new GetOp(ByteString.copyFrom(key.getBytes()), option);
+    }
+
+    /**
+     * Creates a delete operation with default options.
+     *
+     * @param  key the key
+     * @return     the delete operation
+     */
+    public static DeleteOp delete(ByteSequence key) {
+        return delete(key, DeleteOption.DEFAULT);
     }
 
     /**

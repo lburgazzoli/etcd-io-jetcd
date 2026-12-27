@@ -28,7 +28,6 @@ import io.etcd.jetcd.lock.UnlockResponse;
 import io.etcd.jetcd.op.Cmp;
 import io.etcd.jetcd.op.CmpTarget;
 import io.etcd.jetcd.op.Op;
-import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.OptionsUtil;
 import io.etcd.jetcd.support.Util;
 import io.vertx.core.Future;
@@ -129,7 +128,7 @@ final class LockClient extends AbstractClient implements Lock {
         // A later acquisition on the same lease reuses the key but has a different revision.
         return new KVClient(grpc()).txn()
             .If(new Cmp(lock.getKey(), Cmp.Op.EQUAL, CmpTarget.modRevision(lock.getHeader().getRevision())))
-            .Then(Op.delete(lock.getKey(), DeleteOption.DEFAULT)).commit();
+            .Then(Op.delete(lock.getKey())).commit();
     }
 
     @Override

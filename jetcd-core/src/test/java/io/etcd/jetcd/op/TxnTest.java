@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.etcd.jetcd.ByteSequence;
+import io.etcd.jetcd.options.DeleteOption;
+import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
 
 import static io.etcd.jetcd.impl.TestUtil.bytesOf;
@@ -48,6 +50,18 @@ public class TxnTest {
     @SuppressWarnings("FutureReturnValueIgnored") // CompletableFuture is null
     public void testElses() {
         TxnImpl.newTxn((t) -> null).Else(OP).Else(OP).commit();
+    }
+
+    @Test
+    void omittedOptionsProduceTheSameRequestsAsExplicitDefaults() {
+        var key = bytesOf("key");
+        var value = bytesOf("value");
+        var namespace = bytesOf("ns/");
+        assertThat(Op.get(key).toRequestOp(namespace)).isEqualTo(Op.get(key, GetOption.DEFAULT).toRequestOp(namespace));
+        assertThat(Op.put(key, value).toRequestOp(namespace))
+            .isEqualTo(Op.put(key, value, PutOption.DEFAULT).toRequestOp(namespace));
+        assertThat(Op.delete(key).toRequestOp(namespace))
+            .isEqualTo(Op.delete(key, DeleteOption.DEFAULT).toRequestOp(namespace));
     }
 
     @Test

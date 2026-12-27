@@ -102,7 +102,7 @@ the number of outstanding requests. Use it outside event-loop threads.
 KV kv = client.getKVClient();
 List<Op> batch = new ArrayList<>(64);
 for (var entry : entries.entrySet()) {
-    batch.add(Op.put(entry.getKey(), entry.getValue(), PutOption.DEFAULT));
+    batch.add(Op.put(entry.getKey(), entry.getValue()));
     if (batch.size() == 64) {
         kv.txn().Then(batch.toArray(Op[]::new)).commit().get(10, TimeUnit.SECONDS);
         batch.clear();

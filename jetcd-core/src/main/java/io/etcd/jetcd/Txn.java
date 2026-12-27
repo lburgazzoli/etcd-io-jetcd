@@ -32,11 +32,11 @@ import io.etcd.jetcd.op.Op;
  * txn.If(
  *     new Cmp(KEY, Cmp.Op.GREATER, CmpTarget.value(VALUE)),
  *     new Cmp(KEY, cmp.Op.EQUAL, CmpTarget.version(2))).Then(
- *         Op.put(KEY2, VALUE2, PutOption.DEFAULT),
- *         Op.put(KEY3, VALUE3, PutOption.DEFAULT))
+ *         Op.put(KEY2, VALUE2),
+ *         Op.put(KEY3, VALUE3))
  *     .Else(
- *         Op.put(KEY4, VALUE4, PutOption.DEFAULT),
- *         Op.put(KEY4, VALUE4, PutOption.DEFAULT))
+ *         Op.put(KEY4, VALUE4),
+ *         Op.put(KEY4, VALUE4))
  *     .commit();
  * }
  * </pre>
@@ -50,13 +50,13 @@ import io.etcd.jetcd.op.Op;
  *     new Cmp(KEY, Cmp.Op.GREATER, CmpTarget.value(VALUE))).If(
  *         new Cmp(KEY, cmp.Op.EQUAL, CmpTarget.version(VERSION)))
  *     .Then(
- *         Op.put(KEY2, VALUE2, PutOption.DEFAULT))
+ *         Op.put(KEY2, VALUE2))
  *     .Then(
- *         Op.put(KEY3, VALUE3, PutOption.DEFAULT))
+ *         Op.put(KEY3, VALUE3))
  *     .Else(
- *         Op.put(KEY4, VALUE4, PutOption.DEFAULT))
+ *         Op.put(KEY4, VALUE4))
  *     .Else(
- *         Op.put(KEY4, VALUE4, PutOption.DEFAULT))
+ *         Op.put(KEY4, VALUE4))
  *     .commit();
  * }
  * </pre>

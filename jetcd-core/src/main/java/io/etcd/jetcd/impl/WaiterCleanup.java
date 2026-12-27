@@ -29,7 +29,6 @@ import io.etcd.jetcd.kv.TxnResponse;
 import io.etcd.jetcd.op.Cmp;
 import io.etcd.jetcd.op.CmpTarget;
 import io.etcd.jetcd.op.Op;
-import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 
 import com.google.protobuf.ByteString;
@@ -62,7 +61,7 @@ final class WaiterCleanup {
         var prefix = name.concat(ByteSequence.NAMESPACE_DELIMITER);
         var key = queueKey(prefix, lease);
         // Read both keys in one snapshot. A repeated acquisition may already own the lock or election.
-        return kv.txn().Then(Op.get(prefix, OLDEST), Op.get(key, GetOption.DEFAULT)).commit().thenCompose(snapshot -> {
+        return kv.txn().Then(Op.get(prefix, OLDEST), Op.get(key)).commit().thenCompose(snapshot -> {
             var reads = snapshot.getGetResponses();
             var owners = reads.getFirst().getKvs();
             var candidates = reads.getLast().getKvs();
@@ -89,6 +88,6 @@ final class WaiterCleanup {
         return kv.txn().If(
             new Cmp(owner.getKey(), Cmp.Op.EQUAL, CmpTarget.createRevision(owner.getCreateRevision())),
             new Cmp(waiter.getKey(), Cmp.Op.EQUAL, CmpTarget.modRevision(waiter.getModRevision())))
-            .Then(Op.delete(waiter.getKey(), DeleteOption.DEFAULT)).commit().thenApply(TxnResponse::isSucceeded);
+            .Then(Op.delete(waiter.getKey())).commit().thenApply(TxnResponse::isSucceeded);
     }
 }
