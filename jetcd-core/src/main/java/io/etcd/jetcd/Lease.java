@@ -78,6 +78,16 @@ public interface Lease extends CloseableClient {
     CompletableFuture<LeaseKeepAliveResponse> keepAliveOnce(long leaseId);
 
     /**
+     * Retrieves lease information without listing attached keys.
+     *
+     * @param  leaseId the lease ID
+     * @return         the lease information
+     */
+    default CompletableFuture<LeaseTimeToLiveResponse> timeToLive(long leaseId) {
+        return timeToLive(leaseId, LeaseOption.DEFAULT);
+    }
+
+    /**
      * retrieves the lease information of the given lease ID.
      *
      * @param  leaseId     id of lease

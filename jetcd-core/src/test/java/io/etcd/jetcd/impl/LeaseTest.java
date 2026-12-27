@@ -203,7 +203,7 @@ public class LeaseTest {
     public void testTimeToLive() throws ExecutionException, InterruptedException {
         long ttl = 5;
         long leaseID = leaseClient.grant(ttl).get().getID();
-        LeaseTimeToLiveResponse resp = leaseClient.timeToLive(leaseID, LeaseOption.DEFAULT).get();
+        LeaseTimeToLiveResponse resp = leaseClient.timeToLive(leaseID).get();
         assertThat(resp.getTTL()).isGreaterThan(0);
         assertThat(resp.getGrantedTTL()).isEqualTo(ttl);
     }
@@ -215,6 +215,7 @@ public class LeaseTest {
         PutOption putOption = PutOption.builder().withLeaseId(leaseID).build();
         kvClient.put(KEY_2, VALUE, putOption).get();
 
+        assertThat(leaseClient.timeToLive(leaseID).get().getKeys()).isEmpty();
         LeaseOption leaseOption = LeaseOption.builder().withAttachedKeys().build();
         LeaseTimeToLiveResponse resp = leaseClient.timeToLive(leaseID, leaseOption).get();
         assertThat(resp.getTTL()).isGreaterThan(0);
