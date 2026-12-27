@@ -57,7 +57,14 @@ final class WatchClient extends AbstractClient implements Watch {
     @Override
     public CompletableFuture<Watcher> watchAsync(ByteSequence key, WatchOption option, Listener listener) {
         var watcher = createWatcher(key, option, listener);
-        return watcher.getReadyFuture().thenApply(v -> watcher);
+        CompletableFuture<Watcher> ready = watcher.getReadyFuture().thenApply(v -> watcher);
+        // If cancellation or a timeout wins, the caller never gets a handle to close.
+        var unused = ready.whenComplete((delivered, error) -> {
+            if (delivered != watcher && !watcher.isClosed()) {
+                var unusedClose = watcher.closeAsync();
+            }
+        });
+        return ready;
     }
 
     private WatchConnection createWatcher(ByteSequence key, WatchOption option, Listener listener) {

@@ -49,7 +49,9 @@ public interface Watch extends CloseableClient {
      * <p>
      * The returned future completes when the etcd server confirms the watch is created.
      * This is useful when you need to ensure the watch is active before performing operations
-     * that should be observed.
+     * that should be observed. Cancelling the returned future or completing it with a timeout
+     * before it delivers the watcher closes the pending subscription. A timed {@code get} only
+     * limits the wait.
      * </p>
      *
      * @param  key                   key to be watched on.

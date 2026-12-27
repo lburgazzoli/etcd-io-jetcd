@@ -20,6 +20,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -52,6 +53,7 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpConnection;
+import io.vertx.grpc.common.GrpcError;
 import io.vertx.grpc.common.GrpcMessageDecoder;
 import io.vertx.grpc.common.GrpcMessageEncoder;
 import io.vertx.grpc.common.GrpcStatus;
@@ -107,6 +109,32 @@ class WatchReconnectRevisionTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void abandoningReadinessCancelsThePendingSubscription(boolean timeOut) throws Exception {
+        var vertx = Vertx.vertx();
+        BlockingQueue<Subscription> subscriptions = new LinkedBlockingQueue<>();
+        var completed = new CompletableFuture<Void>();
+        try (Client client = startServer(vertx, subscriptions).build()) {
+            var ready = client.getWatchClient().watchAsync(TestUtil.bytesOf("key"),
+                Watch.listener(TestUtil::noOpWatchResponseConsumer, completed::completeExceptionally,
+                    () -> completed.complete(null)));
+            // Withhold the creation acknowledgment so the caller has no Watcher to close.
+            var pending = nextSubscription(subscriptions, 0);
+            if (timeOut) {
+                assertThatThrownBy(() -> ready.orTimeout(0, TimeUnit.SECONDS).get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(TimeoutException.class);
+            } else {
+                assertThat(ready.cancel(false)).isTrue();
+            }
+            assertThat(pending.cancelled().get(5, TimeUnit.SECONDS)).isEqualTo(GrpcError.CANCELLED);
+            completed.get(5, TimeUnit.SECONDS);
+            assertThat(subscriptions).isEmpty();
+        } finally {
+            await(vertx.close());
+        }
+    }
+
     @Test
     void canceledCreationFailsReadinessWithoutNotifyingCreation() throws Exception {
         var vertx = Vertx.vertx();
@@ -139,7 +167,8 @@ class WatchReconnectRevisionTest {
         BlockingQueue<WatchResponse> responses = new LinkedBlockingQueue<>();
         var option = WatchOption.builder().withRequireLeader(true).withCreateNotify(true).withMaxReconnectAttempts(2).build();
         try (Client client = startServer(vertx, subscriptions).build()) {
-            var ready = client.getWatchClient().watchAsync(TestUtil.bytesOf("key"), option, Watch.listener(responses::add));
+            var key = TestUtil.bytesOf("key");
+            var ready = client.getWatchClient().watchAsync(key, option, Watch.listener(responses::add));
             for (int i = 0; i < 2; i++) {
                 var failed = nextSubscription(subscriptions, 0);
                 assertThat(failed.requireLeader()).isEqualTo("true");
@@ -149,7 +178,11 @@ class WatchReconnectRevisionTest {
             assertThat(ready).isNotDone();
             assertThat(third.requireLeader()).isEqualTo("true");
             acknowledge(third, responses, 10);
-            ready.get(5, TimeUnit.SECONDS).close();
+            try (var watcher = ready.get(5, TimeUnit.SECONDS)) {
+                assertThat(ready.cancel(false)).isFalse();
+                assertThat(watcher.isClosed()).isFalse();
+                deliverEvent(third, responses, key, 11);
+            }
         } finally {
             await(vertx.close());
         }
@@ -490,10 +523,12 @@ class WatchReconnectRevisionTest {
 
         var grpcServer = GrpcServer.server(vertx).callHandler(method, request -> {
             var progressRequests = new AtomicInteger();
+            var cancelled = new CompletableFuture<GrpcError>();
+            request.errorHandler(cancelled::complete);
             request.handler(message -> {
                 if (message.hasCreateRequest()) {
                     subscriptions.add(new Subscription(message.getCreateRequest(), request.response(), request.connection(),
-                        request.headers().get("hasleader"), progressRequests));
+                        request.headers().get("hasleader"), progressRequests, cancelled));
                 } else if (message.hasProgressRequest()) {
                     progressRequests.incrementAndGet();
                     request.response().write(io.etcd.jetcd.api.WatchResponse.newBuilder().setWatchId(1)
@@ -563,7 +598,7 @@ class WatchReconnectRevisionTest {
 
     private record Subscription(io.etcd.jetcd.api.WatchCreateRequest request,
         GrpcServerResponse<io.etcd.jetcd.api.WatchRequest, io.etcd.jetcd.api.WatchResponse> stream, HttpConnection connection,
-        String requireLeader, AtomicInteger progressRequests) {
+        String requireLeader, AtomicInteger progressRequests, CompletableFuture<GrpcError> cancelled) {
 
         int progressRequestCount() throws Exception {
             // On the shared event loop, the HTTP/2 ping reply follows earlier client writes.
