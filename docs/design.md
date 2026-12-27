@@ -30,11 +30,19 @@ All operations return `CompletableFuture` for non-blocking usage. Internal imple
 
 ### Lazy Initialization
 
-Client services (KV, Watch, etc.) are created on first access via memoizing suppliers, avoiding unnecessary resource allocation.
+The client creates each service on first access and reuses it until shutdown.
 
 ### Type-Safe Service Resolution
 
 `ServiceResolver<SocketAddress>` provides strongly-typed endpoint resolution with support for static endpoints and DNS SRV discovery.
+
+### Unary calls and acquisition
+
+Services use `UnaryRpc` for authenticated calls that need retries or deadlines.
+Each operation selects its retry mode. The service handles any special error
+messages, such as an expired token reported by an election campaign.
+Lock and Election share `Acquisition` for queued requests. It cancels abandoned
+waiters and releases grants that arrive after cancellation.
 
 ### Retry with Failsafe
 

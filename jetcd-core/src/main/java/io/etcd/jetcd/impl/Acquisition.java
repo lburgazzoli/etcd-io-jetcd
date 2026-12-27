@@ -55,8 +55,8 @@ final class Acquisition {
         var result = new CompletableFuture<T>();
         var responseReceived = new AtomicBoolean();
         // An ambiguous transport failure may have already granted ownership.
-        var execution = rpc.<Void> retryExecutor(RetryMode.REJECTED_ONLY)
-            .getStageAsync(attempt -> rpc.prepareRequest(requestSupplier, result, attempt).compose(authenticated -> {
+        CompletableFuture<Void> execution = rpc.retry(RetryMode.REJECTED_ONLY,
+            attempt -> rpc.prepareRequest(requestSupplier, result, attempt).compose(authenticated -> {
                 var reply = UnaryRpc.send(authenticated, request, isAuthRejection);
                 if (rpc.requiresAuth()) {
                     reply.onFailure(error -> {
@@ -74,7 +74,7 @@ final class Acquisition {
                     }
                     return null;
                 });
-            }).toCompletionStage());
+            }));
 
         var unusedCancellation = result.whenComplete((value, error) -> {
             // completeOnTimeout can finish normally without receiving a grant.

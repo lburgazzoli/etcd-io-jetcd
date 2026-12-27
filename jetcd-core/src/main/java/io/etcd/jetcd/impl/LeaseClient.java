@@ -86,7 +86,7 @@ final class LeaseClient implements Lease {
 
     @Override
     public CompletableFuture<LeaseGrantResponse> grant(long ttl, Duration timeout) {
-        return rpc.executeWithDeadline(
+        return rpc.execute(
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseGrant,
             grantRequest(ttl),
             LeaseGrantResponse::new,

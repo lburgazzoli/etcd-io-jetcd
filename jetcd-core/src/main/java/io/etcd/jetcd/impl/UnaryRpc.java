@@ -41,7 +41,6 @@ import io.vertx.grpc.common.ServiceMethod;
 import io.vertx.grpc.common.WireFormat;
 
 import dev.failsafe.ExecutionContext;
-import dev.failsafe.FailsafeExecutor;
 import dev.failsafe.RetryPolicy;
 import dev.failsafe.RetryPolicyBuilder;
 
@@ -103,22 +102,10 @@ class UnaryRpc {
         Function<Resp, T> resultConvert,
         RetryMode mode) {
 
-        return execute(() -> grpcService.auth().request(method).compose(rpc -> send(rpc, message)), resultConvert,
-            mode);
+        return invoke(method, message, resultConvert, mode, null);
     }
 
-    <S, T> CompletableFuture<T> execute(
-        Supplier<Future<S>> supplier,
-        Function<S, T> resultConvert,
-        RetryMode mode) {
-
-        return this.<S> retryExecutor(mode)
-            .getStageAsync(() -> supplier.get().toCompletionStage())
-            .thenApply(resultConvert)
-            .exceptionallyCompose(error -> CompletableFuture.failedFuture(failure(error)));
-    }
-
-    <Req, Resp, T> CompletableFuture<T> executeWithDeadline(
+    <Req, Resp, T> CompletableFuture<T> execute(
         ServiceMethod<Resp, Req> method,
         Req request,
         Function<Resp, T> resultConvert,
@@ -129,51 +116,45 @@ class UnaryRpc {
         if (timeoutNanos <= 0) {
             return CompletableFuture.failedFuture(deadlineExceeded());
         }
-        final Timer deadline;
+        final Deadline<T> deadline;
         try {
-            deadline = grpcService.vertx().timer(timeoutNanos, TimeUnit.NANOSECONDS);
+            deadline = new Deadline<>(grpcService.vertx().timer(timeoutNanos, TimeUnit.NANOSECONDS));
         } catch (RejectedExecutionException error) {
             return CompletableFuture.failedFuture(error);
         }
 
-        var result = new CompletableFuture<T>();
-        var execution = this.<T> retryExecutor(mode).getStageAsync(attempt -> {
-            if (hasExpired(deadline)) {
-                return CompletableFuture.failedFuture(deadlineExceeded());
-            }
-            return prepareRequest(() -> grpcService.auth().request(method), result, attempt).compose(authenticated -> {
-                // Authentication and retry backoff consume the same deadline as the RPC.
-                long remaining = deadline.getDelay(TimeUnit.NANOSECONDS);
-                if (remaining <= 0) {
-                    authenticated.request().cancel();
-                    return Future.failedFuture(deadlineExceeded());
-                }
-                authenticated.request().timeout(remaining, TimeUnit.NANOSECONDS);
-                return send(authenticated, request).map(resultConvert);
-            }).toCompletionStage();
-        });
+        return invoke(method, request, resultConvert, mode, deadline);
+    }
 
-        var unusedCancellation = result.whenComplete((value, error) -> {
-            if (error != null) {
-                execution.cancel(false);
-            }
-            deadline.cancel();
+    private <Req, Resp, T> CompletableFuture<T> invoke(
+        ServiceMethod<Resp, Req> method,
+        Req request,
+        Function<Resp, T> resultConvert,
+        RetryMode mode,
+        Deadline<T> deadline) {
+
+        Supplier<Future<AuthenticatedRequest<Req, Resp>>> open = () -> grpcService.auth().request(method);
+        var execution = this.<Resp> retry(mode, attempt -> {
+            var pending = deadline == null ? open.get() : deadline.prepare(open, attempt);
+            return pending.compose(authenticated -> send(authenticated, request));
         });
-        deadline.onSuccess(ignored -> result.completeExceptionally(deadlineExceeded()))
-            .onFailure(result::completeExceptionally);
-        var unusedCompletion = execution.whenComplete((value, error) -> {
-            if (result.isDone()) {
-                return;
-            }
-            if (hasExpired(deadline)) {
-                result.completeExceptionally(deadlineExceeded());
-            } else if (error != null) {
-                result.completeExceptionally(convertDeadlineFailure(unwrapCompletion(error)));
-            } else {
-                result.complete(value);
-            }
-        });
-        return result;
+        var response = convert(execution, resultConvert);
+        return deadline == null ? response : deadline.enforce(execution, response);
+    }
+
+    <S, T> CompletableFuture<T> execute(Supplier<Future<S>> supplier, Function<S, T> resultConvert, RetryMode mode) {
+        return convert(retry(mode, ignored -> supplier.get()), resultConvert);
+    }
+
+    private <S, T> CompletableFuture<T> convert(CompletableFuture<S> execution, Function<S, T> resultConvert) {
+        return execution.thenApply(resultConvert)
+            .exceptionallyCompose(error -> CompletableFuture.failedFuture(failure(error)));
+    }
+
+    <S> CompletableFuture<S> retry(RetryMode mode, Function<ExecutionContext<S>, Future<S>> operation) {
+        return dev.failsafe.Failsafe.with(this.<S> createRetryPolicy(mode))
+            .with(Failsafe.vertxScheduler(grpcService.vertx()))
+            .getStageAsync(attempt -> operation.apply(attempt).toCompletionStage());
     }
 
     <Req, Resp> Future<AuthenticatedRequest<Req, Resp>> prepareRequest(
@@ -198,25 +179,70 @@ class UnaryRpc {
         });
     }
 
-    private static boolean hasExpired(Timer deadline) {
-        return deadline.getDelay(TimeUnit.NANOSECONDS) <= 0;
-    }
-
     private static EtcdException deadlineExceeded() {
         return EtcdExceptionFactory.newEtcdException(ErrorCode.DEADLINE_EXCEEDED, "Request deadline exceeded");
     }
 
-    private static Throwable convertDeadlineFailure(Throwable error) {
-        Throwable cause = originalFailure(error);
-        if (cause instanceof InvalidStatusException status && status.actualStatus() == GrpcStatus.DEADLINE_EXCEEDED) {
-            return EtcdExceptionFactory.newEtcdException(ErrorCode.DEADLINE_EXCEEDED, "Request deadline exceeded", status);
-        }
-        return cause;
-    }
+    /** One timer covers authentication, backoff and all attempts of a timed call. */
+    private final class Deadline<T> {
+        private final Timer timer;
+        private final CompletableFuture<T> result = new CompletableFuture<>();
 
-    <S> FailsafeExecutor<S> retryExecutor(RetryMode mode) {
-        return dev.failsafe.Failsafe.with(this.<S> createRetryPolicy(mode))
-            .with(Failsafe.vertxScheduler(grpcService.vertx()));
+        Deadline(Timer timer) {
+            this.timer = timer;
+        }
+
+        private long remaining() {
+            return timer.getDelay(TimeUnit.NANOSECONDS);
+        }
+
+        <Req, Resp> Future<AuthenticatedRequest<Req, Resp>> prepare(
+            Supplier<Future<AuthenticatedRequest<Req, Resp>>> open, ExecutionContext<?> attempt) {
+            if (remaining() <= 0) {
+                return Future.failedFuture(deadlineExceeded());
+            }
+            return prepareRequest(open, result, attempt).map(authenticated -> {
+                long nanos = remaining();
+                if (nanos <= 0) {
+                    authenticated.request().cancel();
+                    throw deadlineExceeded();
+                }
+                authenticated.request().timeout(nanos, TimeUnit.NANOSECONDS);
+                return authenticated;
+            });
+        }
+
+        CompletableFuture<T> enforce(CompletableFuture<?> execution, CompletableFuture<T> response) {
+            var unusedCancellation = result.whenComplete((value, error) -> {
+                if (error != null) {
+                    // Cancel the Failsafe execution itself so the active request is cancelled too.
+                    execution.cancel(false);
+                }
+                timer.cancel();
+            });
+            timer.onSuccess(ignored -> result.completeExceptionally(deadlineExceeded()))
+                .onFailure(result::completeExceptionally);
+            var unusedCompletion = response.whenComplete((value, error) -> {
+                if (result.isDone()) {
+                    return;
+                }
+                if (remaining() <= 0) {
+                    result.completeExceptionally(deadlineExceeded());
+                } else if (error != null) {
+                    result.completeExceptionally(convertDeadlineFailure(unwrapCompletion(error)));
+                } else {
+                    result.complete(value);
+                }
+            });
+            return result;
+        }
+
+        private Throwable convertDeadlineFailure(Throwable error) {
+            if (error instanceof InvalidStatusException status && status.actualStatus() == GrpcStatus.DEADLINE_EXCEEDED) {
+                return EtcdExceptionFactory.newEtcdException(ErrorCode.DEADLINE_EXCEEDED, "Request deadline exceeded", status);
+            }
+            return error;
+        }
     }
 
     static <Req, Resp> Future<Resp> send(AuthenticatedRequest<Req, Resp> authenticated, Req message) {

@@ -71,7 +71,7 @@ final class KVClient implements KV {
 
     @Override
     public CompletableFuture<GetResponse> get(ByteSequence key, GetOption option, Duration timeout) {
-        return rpc.executeWithDeadline(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
+        return rpc.execute(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
             response -> new GetResponse(response, namespace), RetryMode.IDEMPOTENT, timeout);
     }
 
