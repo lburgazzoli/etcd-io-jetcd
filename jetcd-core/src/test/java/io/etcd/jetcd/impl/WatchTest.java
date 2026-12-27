@@ -174,14 +174,16 @@ public class WatchTest {
             final ByteSequence key = randomByteSequence();
             final ByteSequence value = randomByteSequence();
             final List<WatchResponse> res = Collections.synchronizedList(new ArrayList<>(2));
+            var error = new AtomicReference<Throwable>();
 
             // Use watchAsync to ensure watchers are ready before putting
             try (Watcher w1 = client.getWatchClient().watchAsync(key, res::add).get(5, TimeUnit.SECONDS); // NOPMD - UnusedLocalVariable
-                Watcher w2 = client.getWatchClient().watchAsync(key, res::add).get(5, TimeUnit.SECONDS)) { // NOPMD - UnusedLocalVariable
+                Watcher w2 = client.getWatchClient().watchAsync(key, res::add, error::set).get(5, TimeUnit.SECONDS)) { // NOPMD - UnusedLocalVariable
 
                 client.getKVClient().put(key, value).get();
 
                 await().atMost(TIME_OUT_SECONDS, TimeUnit.SECONDS).untilAsserted(() -> assertThat(res).hasSize(2));
+                assertThat(error.get()).isNull();
                 // Both watchers should receive responses with the same events
                 assertThat(res.get(0).getEvents()).usingRecursiveComparison().isEqualTo(res.get(1).getEvents());
                 // Verify cluster_id and revision are the same (member_id can differ)

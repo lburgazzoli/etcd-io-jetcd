@@ -86,6 +86,79 @@ public interface Watch extends CloseableClient {
     }
 
     /**
+     * Watches a key asynchronously. See {@link #watchAsync(ByteSequence, WatchOption, Listener)} for readiness and
+     * cancellation.
+     *
+     * @param  key     key to watch
+     * @param  onNext  receives watch responses
+     * @param  onError receives watch errors
+     * @return         future that completes when the watch is ready
+     */
+    default CompletableFuture<Watcher> watchAsync(ByteSequence key, Consumer<WatchResponse> onNext,
+        Consumer<Throwable> onError) {
+        return watchAsync(key, WatchOption.DEFAULT, listener(onNext, onError));
+    }
+
+    /**
+     * Watches a key asynchronously. See {@link #watchAsync(ByteSequence, WatchOption, Listener)} for readiness and
+     * cancellation.
+     *
+     * @param  key         key to watch
+     * @param  onNext      receives watch responses
+     * @param  onError     receives watch errors
+     * @param  onCompleted runs when the watch ends
+     * @return             future that completes when the watch is ready
+     */
+    default CompletableFuture<Watcher> watchAsync(ByteSequence key, Consumer<WatchResponse> onNext, Consumer<Throwable> onError,
+        Runnable onCompleted) {
+        return watchAsync(key, WatchOption.DEFAULT, listener(onNext, onError, onCompleted));
+    }
+
+    /**
+     * Watches a key asynchronously. See {@link #watchAsync(ByteSequence, WatchOption, Listener)} for readiness and
+     * cancellation.
+     *
+     * @param  key    key to watch
+     * @param  option watch options
+     * @param  onNext receives watch responses
+     * @return        future that completes when the watch is ready
+     */
+    default CompletableFuture<Watcher> watchAsync(ByteSequence key, WatchOption option, Consumer<WatchResponse> onNext) {
+        return watchAsync(key, option, listener(onNext));
+    }
+
+    /**
+     * Watches a key asynchronously. See {@link #watchAsync(ByteSequence, WatchOption, Listener)} for readiness and
+     * cancellation.
+     *
+     * @param  key     key to watch
+     * @param  option  watch options
+     * @param  onNext  receives watch responses
+     * @param  onError receives watch errors
+     * @return         future that completes when the watch is ready
+     */
+    default CompletableFuture<Watcher> watchAsync(ByteSequence key, WatchOption option, Consumer<WatchResponse> onNext,
+        Consumer<Throwable> onError) {
+        return watchAsync(key, option, listener(onNext, onError));
+    }
+
+    /**
+     * Watches a key asynchronously. See {@link #watchAsync(ByteSequence, WatchOption, Listener)} for readiness and
+     * cancellation.
+     *
+     * @param  key         key to watch
+     * @param  option      watch options
+     * @param  onNext      receives watch responses
+     * @param  onError     receives watch errors
+     * @param  onCompleted runs when the watch ends
+     * @return             future that completes when the watch is ready
+     */
+    default CompletableFuture<Watcher> watchAsync(ByteSequence key, WatchOption option, Consumer<WatchResponse> onNext,
+        Consumer<Throwable> onError, Runnable onCompleted) {
+        return watchAsync(key, option, listener(onNext, onError, onCompleted));
+    }
+
+    /**
      * watch on a key.
      *
      * @param  key                   key to be watched on.

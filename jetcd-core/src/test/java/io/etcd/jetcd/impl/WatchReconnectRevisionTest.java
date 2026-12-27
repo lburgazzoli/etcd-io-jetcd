@@ -120,8 +120,7 @@ class WatchReconnectRevisionTest {
         var completed = new CompletableFuture<Void>();
         try (Client client = startServer(vertx, subscriptions).build()) {
             var ready = client.getWatchClient().watchAsync(TestUtil.bytesOf("key"),
-                Watch.listener(TestUtil::noOpWatchResponseConsumer, completed::completeExceptionally,
-                    () -> completed.complete(null)));
+                TestUtil::noOpWatchResponseConsumer, completed::completeExceptionally, () -> completed.complete(null));
             // Withhold the creation acknowledgment so the caller has no Watcher to close.
             var pending = nextSubscription(subscriptions, 0);
             if (timeOut) {
@@ -148,7 +147,7 @@ class WatchReconnectRevisionTest {
         var option = WatchOption.builder().withRevision(5).withCreateNotify(true).build();
         try (Client client = startServer(vertx, subscriptions).build()) {
             var ready = client.getWatchClient().watchAsync(TestUtil.bytesOf("key"), option,
-                Watch.listener(responses::add, error::complete, () -> completed.complete(null)));
+                responses::add, error::complete, () -> completed.complete(null));
             var subscription = nextSubscription(subscriptions, 5);
             await(subscription.stream().write(io.etcd.jetcd.api.WatchResponse.newBuilder()
                 .setCreated(true).setCanceled(true).setWatchId(1).setCompactRevision(10).build()));
@@ -171,7 +170,7 @@ class WatchReconnectRevisionTest {
         var option = WatchOption.builder().withRequireLeader(true).withCreateNotify(true).withMaxReconnectAttempts(2).build();
         try (Client client = startServer(vertx, subscriptions).build()) {
             var key = TestUtil.bytesOf("key");
-            var ready = client.getWatchClient().watchAsync(key, option, Watch.listener(responses::add));
+            var ready = client.getWatchClient().watchAsync(key, option, responses::add);
             for (int i = 0; i < 2; i++) {
                 var failed = nextSubscription(subscriptions, 0);
                 assertThat(failed.requireLeader()).isEqualTo("true");

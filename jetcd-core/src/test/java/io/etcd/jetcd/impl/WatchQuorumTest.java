@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.etcd.jetcd.Client;
-import io.etcd.jetcd.Watch;
 import io.etcd.jetcd.options.PutOption;
 import io.etcd.jetcd.options.WatchOption;
 import io.etcd.jetcd.test.EtcdClusterExtension;
@@ -52,7 +51,7 @@ class WatchQuorumTest {
         var option = WatchOption.builder().withRequireLeader(true).build();
         try (Client client = Client.builder(CLUSTER.clientEndpoints().getFirst()).build();
             var watcher = client.getWatchClient().watchAsync(key, option,
-                Watch.listener(response -> events.addAll(response.getEvents()), lostLeader::complete))
+                response -> events.addAll(response.getEvents()), lostLeader::complete)
                 .get(10, TimeUnit.SECONDS)) {
             // Leave the watched member running, but deprive it of a majority.
             docker.pauseContainerCmd(second).exec();
