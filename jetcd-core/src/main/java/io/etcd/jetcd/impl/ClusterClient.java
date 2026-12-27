@@ -52,11 +52,6 @@ final class ClusterClient extends AbstractClient implements Cluster {
     }
 
     @Override
-    public CompletableFuture<MemberAddResponse> addMember(List<URI> peerAddrs) {
-        return addMember(peerAddrs, false);
-    }
-
-    @Override
     public CompletableFuture<MemberAddResponse> addMember(List<URI> peerAddrs, boolean isLearner) {
         io.etcd.jetcd.api.MemberAddRequest memberAddRequest = io.etcd.jetcd.api.MemberAddRequest.newBuilder()
             .addAllPeerURLs(peerAddrs.stream().map(URI::toString).collect(Collectors.toList()))

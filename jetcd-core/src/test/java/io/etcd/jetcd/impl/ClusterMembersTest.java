@@ -85,7 +85,7 @@ public class ClusterMembersTest {
         try (Client client = TestUtil.client(cluster).build()) {
             final Cluster clusterClient = client.getClusterClient();
 
-            Member m2 = clusterClient.addMember(UNJOINED_PEER, true)
+            Member m2 = clusterClient.addLearner(UNJOINED_PEER)
                 .get(5, TimeUnit.SECONDS)
                 .getMember();
 
@@ -103,7 +103,7 @@ public class ClusterMembersTest {
         try (Client client = TestUtil.client(cluster).build()) {
             final Cluster clusterClient = client.getClusterClient();
 
-            Member m2 = clusterClient.addMember(UNJOINED_PEER, true)
+            Member m2 = clusterClient.addLearner(UNJOINED_PEER)
                 .get(5, TimeUnit.SECONDS)
                 .getMember();
 

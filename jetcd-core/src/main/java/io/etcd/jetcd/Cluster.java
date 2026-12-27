@@ -40,18 +40,31 @@ public interface Cluster extends CloseableClient {
     CompletableFuture<MemberListResponse> listMembers();
 
     /**
-     * add a non-learner new member into the cluster.
+     * Adds a voting member to the cluster.
      *
      * @param  peerAddrs the peer addresses of the new member
      * @return           the response
      */
-    CompletableFuture<MemberAddResponse> addMember(List<URI> peerAddrs);
+    default CompletableFuture<MemberAddResponse> addMember(List<URI> peerAddrs) {
+        return addMember(peerAddrs, false);
+    }
 
     /**
-     * add a new member into the cluster.
+     * Adds a non-voting learner to the cluster. Once it catches up, use {@link #promoteMember(long)}
+     * to make it a voting member.
+     *
+     * @param  peerAddrs the peer addresses of the learner
+     * @return           the response
+     */
+    default CompletableFuture<MemberAddResponse> addLearner(List<URI> peerAddrs) {
+        return addMember(peerAddrs, true);
+    }
+
+    /**
+     * Adds a member with the specified voting role.
      *
      * @param  peerAddrs the peer addresses of the new member
-     * @param  isLearner whether the member is raft learner
+     * @param  isLearner whether to add a non-voting learner
      * @return           the response
      */
     CompletableFuture<MemberAddResponse> addMember(List<URI> peerAddrs, boolean isLearner);

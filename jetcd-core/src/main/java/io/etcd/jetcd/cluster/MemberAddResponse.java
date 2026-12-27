@@ -24,8 +24,8 @@ import io.etcd.jetcd.common.suppliers.Suppliers;
 import io.etcd.jetcd.impl.AbstractResponse;
 
 /**
- * MemberAddResponse returned by {@link Cluster#addMember(List, boolean)}
- * contains a header, added member, and list of members after adding the new member.
+ * Response from {@link Cluster#addMember(List)} or {@link Cluster#addLearner(List)}.
+ * Contains the header, added member and updated membership list.
  */
 public class MemberAddResponse extends AbstractResponse<io.etcd.jetcd.api.MemberAddResponse> {
 
