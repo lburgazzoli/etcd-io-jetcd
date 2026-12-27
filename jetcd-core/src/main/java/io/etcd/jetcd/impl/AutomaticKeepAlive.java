@@ -77,6 +77,7 @@ final class AutomaticKeepAlive {
         KeepAliveObserver observer = observers.get(leaseId);
         if (observer != null && observer.listeners.remove(registration) && observer.listeners.isEmpty()) {
             observers.remove(leaseId);
+            stopIfIdle();
         }
         registration.cancel();
     }
@@ -128,6 +129,20 @@ final class AutomaticKeepAlive {
             return closeFuture;
         }
         closed = true;
+        var error = EtcdExceptionFactory.newClosedLeaseClientException();
+        observers.values().forEach(observer -> terminate(observer, listener -> listener.onError(error)));
+        observers.clear();
+        stopIfIdle();
+        closeFuture = CompletableFuture.allOf(pendingTerminations.stream()
+            .map(LeaseKeepAliveListener::drained)
+            .toArray(CompletableFuture[]::new));
+        return closeFuture;
+    }
+
+    private void stopIfIdle() {
+        if (!observers.isEmpty()) {
+            return;
+        }
         if (restartTimer != null) {
             grpc.vertx().cancelTimer(restartTimer);
             restartTimer = null;
@@ -139,14 +154,6 @@ final class AutomaticKeepAlive {
             grpc.vertx().cancelTimer(deadlineTimer);
             deadlineTimer = null;
         }
-
-        var error = EtcdExceptionFactory.newClosedLeaseClientException();
-        observers.values().forEach(observer -> terminate(observer, listener -> listener.onError(error)));
-        observers.clear();
-        closeFuture = CompletableFuture.allOf(pendingTerminations.stream()
-            .map(LeaseKeepAliveListener::drained)
-            .toArray(CompletableFuture[]::new));
-        return closeFuture;
     }
 
     private synchronized void startSending(KeepAliveStream stream,
@@ -193,6 +200,7 @@ final class AutomaticKeepAlive {
             observer.listeners.forEach(listener -> listener.onNext(response));
         } else {
             observers.remove(leaseID);
+            stopIfIdle();
             var error = EtcdExceptionFactory.newEtcdException(ErrorCode.NOT_FOUND, "etcdserver: requested lease not found");
             terminate(observer, listener -> listener.onError(error));
         }
@@ -240,6 +248,7 @@ final class AutomaticKeepAlive {
             terminate(observer, Lease.Listener::onCompleted);
             return true;
         });
+        stopIfIdle();
     }
 
     private void terminate(KeepAliveObserver observer, Consumer<Lease.Listener> callback) {

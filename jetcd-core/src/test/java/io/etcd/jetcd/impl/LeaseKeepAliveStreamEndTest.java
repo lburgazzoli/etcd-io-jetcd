@@ -122,6 +122,30 @@ class LeaseKeepAliveStreamEndTest {
     }
 
     @Test
+    void closingTheLastRegistrationEndsTheStreamAndAllowsNewRegistrations() throws Exception {
+        var ended = new CompletableFuture<Void>();
+        Lease lease = startServer(new VertxOptions(), request -> {
+            streamsOpened.incrementAndGet();
+            request.handler(message -> request.response().write(heartbeat(message.getID(), 1, 30)));
+            request.endHandler(ignored -> {
+                request.response().end();
+                ended.complete(null);
+            });
+        });
+
+        var first = new CompletableFuture<LeaseKeepAliveResponse>();
+        var registration = lease.keepAlive(1, first::complete, first::completeExceptionally);
+        first.get(5, TimeUnit.SECONDS);
+        registration.close();
+        ended.get(5, TimeUnit.SECONDS);
+
+        var next = new CompletableFuture<LeaseKeepAliveResponse>();
+        lease.keepAlive(2, next::complete, next::completeExceptionally);
+        assertThat(next.get(5, TimeUnit.SECONDS).getID()).isEqualTo(2);
+        assertThat(streamsOpened).hasValue(2);
+    }
+
+    @Test
     void closeDoesNotReopenTheStream() throws Exception {
         Lease lease = startServer(true);
         var renewed = new CompletableFuture<LeaseKeepAliveResponse>();
