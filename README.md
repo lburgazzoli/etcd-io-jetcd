@@ -18,7 +18,7 @@ even if you only use the KV client. The Maven coordinate remains `io.etcd:jetcd-
 
 1. **Update the build and runtime** to Java 21 or later. Align framework or BOM
    constraints with Vert.x 5 and Netty 4.2. Remove grpc-java dependencies added
-   solely for jetcd.
+   solely for jetcd. Declare Guava directly if your application uses it.
 2. **Update client creation.** Replace `Client.builder().endpoints(url)` with
    `Client.builder(url)` and remove `useVertx()`. Configure TLS through
    `httpClientOptions(...)` and pass credentials as `SecureByteSequence` values.

@@ -6,6 +6,9 @@ Use this guide when upgrading an application from a grpc-java-based version of j
 
 jetcd uses Vert.x 5, which brings Netty 4.2. If your application manages these versions through a framework, BOM, or explicit constraints, align its Vert.x and Netty modules with the versions resolved for jetcd. In particular, a Netty 4.1 constraint can cause linkage errors when Vert.x starts. Remove grpc-java dependencies that you added solely for jetcd and keep the ones required by other parts of your application. [Netty compatibility issue](https://github.com/etcd-io/jetcd/issues/1542) · [Vert.x 5 migration guide](https://vertx.io/docs/guides/vertx-5-migration-guide/)
 
+jetcd no longer declares Guava as an API dependency. If your application imports
+`com.google.common` classes, add `com.google.guava:guava` to your own dependencies.
+
 Inspect your application's resolved runtime dependencies with Maven or Gradle.
 
 ```sh

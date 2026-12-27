@@ -28,8 +28,6 @@ import java.util.function.Consumer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.output.OutputFrame;
 
-import com.google.common.base.Strings;
-
 /**
  * Factory for creating testcontainers-based etcd clusters for integration testing.
  * Provides a fluent builder API for configuring single or multi-node etcd clusters
@@ -76,10 +74,7 @@ public final class Etcd {
      */
     private static String resolveContainerImage() {
         String image = System.getenv("ETCD_IMAGE");
-        if (!Strings.isNullOrEmpty(image)) {
-            return image;
-        }
-        return CONTAINER_IMAGE;
+        return image == null || image.isEmpty() ? CONTAINER_IMAGE : image;
     }
 
     /**

@@ -17,7 +17,6 @@
 
 dependencies {
     api libs.slf4j
-    api libs.guava
     api platform(libs.protobufBom)
     api libs.protobufJava
     // For GrpcStatus and InvalidStatusException used in exception handling
@@ -25,6 +24,8 @@ dependencies {
     api libs.vertxGrpcClient
     api libs.failsafe
 
+    // Keep Vert.x gRPC's transitive Guava dependency on the version used by jetcd.
+    runtimeOnly libs.guava
     runtimeOnly libs.protobufJavaUtil
 
     testImplementation libs.bundles.testing

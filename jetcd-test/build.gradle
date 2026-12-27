@@ -20,7 +20,6 @@ dependencies {
     api project(':jetcd-launcher')
 
     api libs.slf4j
-    api libs.guava
     api libs.junit
     api "io.vertx:vertx-core:${libs.versions.vertx.get()}"
 
