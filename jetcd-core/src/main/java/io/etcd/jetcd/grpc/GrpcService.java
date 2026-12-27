@@ -20,7 +20,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
 
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.ClientBuilder;
@@ -41,8 +40,6 @@ import io.vertx.grpc.client.GrpcClient;
 import io.vertx.grpc.client.GrpcClientBuilder;
 import io.vertx.grpc.client.GrpcClientOptions;
 import io.vertx.grpc.client.GrpcClientRequestProvider;
-
-import static io.etcd.jetcd.common.exception.EtcdExceptionFactory.toEtcdException;
 
 /**
  * Manages gRPC client services and lifecycle for etcd operations.
@@ -235,27 +232,6 @@ public final class GrpcService {
     private Future<Void> closeOwnedResources() {
         auth.close();
         return closeVertx ? vertx.close() : Future.succeededFuture();
-    }
-
-    /**
-     * Creates a temporary client with this service's transport options and executes the consumer.
-     * The client is automatically closed after the consumer completes.
-     *
-     * @param  clientConsumer the consumer function
-     * @param  <R>            the result type
-     * @return                a CompletableFuture with the result
-     */
-    public <R> CompletableFuture<R> withNewClient(
-        Function<GrpcClient, CompletableFuture<R>> clientConsumer) {
-
-        final GrpcClient client = grpcClientBuilder().build();
-
-        try {
-            return clientConsumer.apply(client).whenComplete((r, t) -> client.close());
-        } catch (Exception e) {
-            client.close();
-            throw toEtcdException(e);
-        }
     }
 
     private GrpcClient createGrpcClient() {
