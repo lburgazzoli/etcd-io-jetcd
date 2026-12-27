@@ -17,6 +17,7 @@
 package io.etcd.jetcd;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 import io.etcd.jetcd.election.CampaignResponse;
 import io.etcd.jetcd.election.LeaderKey;
@@ -93,6 +94,45 @@ public interface Election extends CloseableClient {
      * @return           the response
      */
     CompletableFuture<ResignResponse> resign(LeaderKey leaderKey);
+
+    /**
+     * Creates an election listener that ignores normal completion.
+     *
+     * @param  onNext  receives each leadership proclamation
+     * @param  onError receives the observation failure
+     * @return         the listener
+     */
+    static Listener listener(Consumer<LeaderResponse> onNext, Consumer<Throwable> onError) {
+        return listener(onNext, onError, () -> {
+        });
+    }
+
+    /**
+     * Creates an election listener for use with {@link #observe} or {@link #observeWithCancel}.
+     *
+     * @param  onNext      receives each leadership proclamation
+     * @param  onError     receives the observation failure
+     * @param  onCompleted runs when the observation completes normally
+     * @return             the listener
+     */
+    static Listener listener(Consumer<LeaderResponse> onNext, Consumer<Throwable> onError, Runnable onCompleted) {
+        return new Listener() {
+            @Override
+            public void onNext(LeaderResponse response) {
+                onNext.accept(response);
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                onError.accept(error);
+            }
+
+            @Override
+            public void onCompleted() {
+                onCompleted.run();
+            }
+        };
+    }
 
     /**
      * Interface of leadership notification listener.

@@ -159,13 +159,25 @@ class ElectionStreamingTest {
     }
 
     @Test
+    void listenerWithoutCompletionCallbackIgnoresNormalCompletion() {
+        var proposals = new AtomicInteger();
+        var failure = new CompletableFuture<Throwable>();
+        var listener = Election.listener(response -> proposals.incrementAndGet(), failure::complete);
+
+        listener.onCompleted();
+
+        assertThat(proposals).hasValue(0);
+        assertThat(failure).isNotDone();
+    }
+
+    @Test
     void reportsServerFailureBeforeAnyProclamation() throws Exception {
         var end = new CompletableFuture<Throwable>();
         var proposals = new AtomicInteger();
         try (Client client = startServer(response -> response.status(GrpcStatus.UNAVAILABLE)
             .statusMessage(OBSERVE_FAILURE).end())) {
             client.getElectionClient().observe(TestUtil.bytesOf("election"),
-                listener(response -> proposals.incrementAndGet(), end::complete));
+                Election.listener(response -> proposals.incrementAndGet(), end::complete));
 
             assertObserveFailure(end.get(5, TimeUnit.SECONDS));
             assertThat(proposals).hasValue(0);
@@ -238,21 +250,6 @@ class ElectionStreamingTest {
     }
 
     private static Election.Listener listener(Consumer<LeaderResponse> onNext, Consumer<Throwable> terminal) {
-        return new Election.Listener() {
-            @Override
-            public void onNext(LeaderResponse response) {
-                onNext.accept(response);
-            }
-
-            @Override
-            public void onError(Throwable error) {
-                terminal.accept(error);
-            }
-
-            @Override
-            public void onCompleted() {
-                terminal.accept(null);
-            }
-        };
+        return Election.listener(onNext, terminal, () -> terminal.accept(null));
     }
 }
