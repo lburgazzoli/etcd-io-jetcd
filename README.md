@@ -26,9 +26,9 @@ even if you only use the KV client. The Maven coordinate remains `io.etcd:jetcd-
    or callback overloads. Keep the handles returned by `Election.observe` and
    listener-based `Maintenance.snapshot` to cancel individual streams.
    Pass a `Duration` to timed `KV.get` and `Lease.grant` calls in place of
-   the timeout and `TimeUnit` pair. Rename `listMember()` to `listMembers()`.
-   Use record accessors such as
-   `event.keyValue()` in place of `event.getKeyValue()`.
+   the timeout and `TimeUnit` pair. Rename `listMember()` to `listMembers()`
+   and `alarmDisarm(member)` to `disarmAlarm(member)`. Use record accessors
+   such as `event.keyValue()` in place of `event.getKeyValue()`.
 4. **Recheck failure handling.** Review retries before replaying writes, cancel
    abandoned lock and election requests, and test watch recovery against your
    cluster. Test clusters now use container storage by default.

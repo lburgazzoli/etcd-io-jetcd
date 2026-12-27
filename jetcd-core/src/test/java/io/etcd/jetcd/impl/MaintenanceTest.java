@@ -40,6 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.Maintenance;
+import io.etcd.jetcd.maintenance.AlarmMember;
+import io.etcd.jetcd.maintenance.AlarmType;
 import io.etcd.jetcd.maintenance.StatusResponse;
 import io.etcd.jetcd.test.EtcdClusterExtension;
 
@@ -141,11 +143,14 @@ public class MaintenanceTest {
         maintenance.hashKV(endpoints.get(0), 0).get();
     }
 
-    // TODO trigger alarm, valid whether listAlarms will work.
-    // TODO disarm the alarm member, valid whether disarm will work with listAlarms.
     @Test
-    public void testAlarmList() throws ExecutionException, InterruptedException {
-        maintenance.listAlarms().get();
+    public void disarmingAnInactiveAlarmLeavesTheAlarmListEmpty() throws Exception {
+        var alarms = maintenance.listAlarms().get(5, TimeUnit.SECONDS);
+        assertThat(alarms.getAlarms()).isEmpty();
+
+        var alarm = new AlarmMember(alarms.getHeader().getMemberId(), AlarmType.NOSPACE);
+        var disarmed = maintenance.disarmAlarm(alarm).get(5, TimeUnit.SECONDS);
+        assertThat(disarmed.getAlarms()).isEmpty();
     }
 
     @Test

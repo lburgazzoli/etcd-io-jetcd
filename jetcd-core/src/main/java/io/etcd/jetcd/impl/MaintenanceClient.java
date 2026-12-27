@@ -26,7 +26,9 @@ import io.etcd.jetcd.common.exception.ClosedClientException;
 import io.etcd.jetcd.common.exception.ErrorCode;
 import io.etcd.jetcd.common.exception.EtcdExceptionFactory;
 import io.etcd.jetcd.grpc.GrpcService;
+import io.etcd.jetcd.maintenance.AlarmMember;
 import io.etcd.jetcd.maintenance.AlarmResponse;
+import io.etcd.jetcd.maintenance.AlarmType;
 import io.etcd.jetcd.maintenance.DefragmentResponse;
 import io.etcd.jetcd.maintenance.HashKVResponse;
 import io.etcd.jetcd.maintenance.HashResponse;
@@ -66,9 +68,9 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
     }
 
     @Override
-    public CompletableFuture<AlarmResponse> alarmDisarm(io.etcd.jetcd.maintenance.AlarmMember member) {
+    public CompletableFuture<AlarmResponse> disarmAlarm(AlarmMember member) {
         checkArgument(member.memberId() != 0, "the member id can not be 0");
-        checkArgument(member.alarmType() != io.etcd.jetcd.maintenance.AlarmType.NONE, "alarm type can not be NONE");
+        checkArgument(member.alarmType() != AlarmType.NONE, "alarm type can not be NONE");
 
         io.etcd.jetcd.api.AlarmRequest alarmRequest = io.etcd.jetcd.api.AlarmRequest.newBuilder()
             .setAlarm(io.etcd.jetcd.api.AlarmType.NOSPACE)

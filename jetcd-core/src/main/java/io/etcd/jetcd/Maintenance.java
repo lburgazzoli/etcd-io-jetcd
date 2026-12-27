@@ -59,12 +59,12 @@ public interface Maintenance extends CloseableClient {
     CompletableFuture<AlarmResponse> listAlarms();
 
     /**
-     * disarms a given alarm.
+     * Disarms the specified alarm on a cluster member.
      *
      * @param  member the alarm
      * @return        the response result
      */
-    CompletableFuture<AlarmResponse> alarmDisarm(AlarmMember member);
+    CompletableFuture<AlarmResponse> disarmAlarm(AlarmMember member);
 
     /**
      * Defragment one member of the cluster by its endpoint.
