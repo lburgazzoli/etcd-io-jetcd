@@ -280,6 +280,16 @@ public class WatchReconnectionManagerTest {
     }
 
     @Test
+    void zeroJitterAllowsReconnection() {
+        var option = WatchOption.builder().withReconnectJitter(Duration.ZERO)
+            .withInitialReconnectDelay(Duration.ofMillis(10)).build();
+        var manager = manager(option);
+        manager.attemptReconnection(disconnect, () -> CompletableFuture.completedFuture(null), reconnectFailure::complete);
+        awaitSuccess(manager);
+        assertThat(retries).containsExactly(new RetryContext(1, option.maxReconnectAttempts(), disconnect));
+    }
+
+    @Test
     public void testMinimalJitterConfiguration() {
         var option = WatchOption.builder().withReconnectJitter(Duration.ofMillis(1)).build();
         assertThat(option.reconnectJitter()).isEqualTo(Duration.ofMillis(1));

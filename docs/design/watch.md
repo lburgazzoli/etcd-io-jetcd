@@ -79,7 +79,8 @@ After a transport failure, the watcher waits for pending callbacks before it
 resubscribes. The retry budget covers failures up to the server's creation
 acknowledgement. A successful acknowledgement resets that budget. The defaults
 are 10 retries with exponential backoff from 500 ms to 30 seconds and 250 ms
-of jitter. Use `withMaxReconnectAttempts(-1)` for unlimited retries.
+of jitter. Set `withReconnectJitter(Duration.ZERO)` to disable jitter. Otherwise,
+use a positive jitter smaller than the initial delay. Use `withMaxReconnectAttempts(-1)` for unlimited retries.
 
 `watchAsync` stays pending through transient failures until the server confirms
 the subscription. An error notification can therefore be followed by events.

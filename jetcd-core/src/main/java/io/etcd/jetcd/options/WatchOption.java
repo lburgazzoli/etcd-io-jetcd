@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.Optional;
 
 import io.etcd.jetcd.ByteSequence;
+import io.etcd.jetcd.common.Preconditions;
 
 import static java.util.Objects.requireNonNull;
 
@@ -64,6 +65,16 @@ public record WatchOption(
     public static final Duration DEFAULT_RECONNECT_JITTER = Duration.ofMillis(250);
 
     public static final WatchOption DEFAULT = builder().build();
+
+    /** Validates retry settings before the watch moves to the event loop. */
+    public WatchOption {
+        Preconditions.checkArgument(maxReconnectAttempts >= -1, "maxReconnectAttempts must be -1 or nonnegative");
+        Preconditions.checkArgument(initialReconnectDelay.isPositive(), "initialReconnectDelay must be positive");
+        Preconditions.checkArgument(maxReconnectDelay.compareTo(initialReconnectDelay) > 0,
+            "maxReconnectDelay must exceed initialReconnectDelay");
+        Preconditions.checkArgument(!reconnectJitter.isNegative() && reconnectJitter.compareTo(initialReconnectDelay) < 0,
+            "reconnectJitter must be nonnegative and less than initialReconnectDelay");
+    }
 
     /**
      * Returns the end key for range watches.
@@ -489,7 +500,8 @@ public record WatchOption(
          * Sets the maximum random variance added to retry delays.
          * Jitter prevents synchronized retry storms when multiple clients fail simultaneously.
          *
-         * @param  jitter maximum random time to add to retry delays (default: 100ms)
+         * @param  jitter maximum variation, less than the initial delay. Defaults to 250 ms.
+         *                Use {@link Duration#ZERO} to disable jitter.
          * @return        builder
          */
         public Builder withReconnectJitter(Duration jitter) {

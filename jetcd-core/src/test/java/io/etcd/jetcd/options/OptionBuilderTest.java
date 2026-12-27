@@ -16,9 +16,12 @@
 
 package io.etcd.jetcd.options;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class OptionBuilderTest {
     @Test
@@ -39,6 +42,19 @@ class OptionBuilderTest {
         var lease = LeaseOption.builder().withAttachedKeys();
         assertThat(lease.build().attachedKeys()).isTrue();
         assertThat(lease.withAttachedKeys(false).build()).isEqualTo(LeaseOption.DEFAULT);
+    }
+
+    @Test
+    void rejectsInvalidReconnectSettingsBeforeStartingAWatch() {
+        assertThatIllegalArgumentException().isThrownBy(() -> WatchOption.builder().withMaxReconnectAttempts(-2).build());
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> WatchOption.builder().withInitialReconnectDelay(Duration.ZERO).build());
+        assertThatIllegalArgumentException().isThrownBy(() -> WatchOption.builder()
+            .withMaxReconnectDelay(WatchOption.DEFAULT_INITIAL_RECONNECT_DELAY).build());
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> WatchOption.builder().withReconnectJitter(Duration.ofMillis(-1)).build());
+        assertThatIllegalArgumentException().isThrownBy(() -> WatchOption.builder()
+            .withReconnectJitter(WatchOption.DEFAULT_INITIAL_RECONNECT_DELAY).build());
     }
 
     @Test

@@ -39,14 +39,16 @@ final class WatchReconnectionManager {
 
     WatchReconnectionManager(Context context, WatchOption option, Consumer<RetryContext> onRetry) {
         this.context = context;
-        this.retryPolicy = RetryPolicy.<Void> builder()
+        var policy = RetryPolicy.<Void> builder()
             .withMaxRetries(option.maxReconnectAttempts())
-            .withBackoff(option.initialReconnectDelay(), option.maxReconnectDelay())
-            .withJitter(option.reconnectJitter())
-            .onRetry(e -> {
-                var retry = new RetryContext(e.getAttemptCount(), option.maxReconnectAttempts(), e.getLastException());
-                Exceptions.quietly(() -> onRetry.accept(retry));
-            })
+            .withBackoff(option.initialReconnectDelay(), option.maxReconnectDelay());
+        if (!option.reconnectJitter().isZero()) {
+            policy.withJitter(option.reconnectJitter());
+        }
+        this.retryPolicy = policy.onRetry(e -> {
+            var retry = new RetryContext(e.getAttemptCount(), option.maxReconnectAttempts(), e.getLastException());
+            Exceptions.quietly(() -> onRetry.accept(retry));
+        })
             .build();
     }
 
