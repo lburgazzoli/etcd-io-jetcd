@@ -16,8 +16,8 @@
 
 package io.etcd.jetcd;
 
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 import io.etcd.jetcd.kv.CompactResponse;
 import io.etcd.jetcd.kv.DeleteResponse;
@@ -57,7 +57,7 @@ public interface KV extends CloseableClient {
     /**
      * Retrieve the value for the given key. Use a timed {@code CompletableFuture.get} to bound
      * the caller's wait or {@code orTimeout} to time out the future. For an RPC deadline, use
-     * {@link #get(ByteSequence, GetOption, long, TimeUnit)}.
+     * {@link #get(ByteSequence, GetOption, Duration)}.
      *
      * @param  key key in ByteSequence
      * @return     GetResponse
@@ -81,10 +81,9 @@ public interface KV extends CloseableClient {
      * @param  key     key in ByteSequence
      * @param  option  range options, or {@link GetOption#DEFAULT} for a single key
      * @param  timeout total time allowed, with nonpositive values expiring immediately
-     * @param  unit    timeout unit
      * @return         the read result
      */
-    CompletableFuture<GetResponse> get(ByteSequence key, GetOption option, long timeout, TimeUnit unit);
+    CompletableFuture<GetResponse> get(ByteSequence key, GetOption option, Duration timeout);
 
     /**
      * delete a key.

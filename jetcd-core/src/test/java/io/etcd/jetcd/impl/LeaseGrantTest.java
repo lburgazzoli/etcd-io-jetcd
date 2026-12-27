@@ -16,6 +16,7 @@
 
 package io.etcd.jetcd.impl;
 
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
@@ -88,7 +89,7 @@ class LeaseGrantTest {
 
         try (Client client = listen().build()) {
             var lease = client.getLeaseClient();
-            var grant = timed ? lease.grant(10, 5, TimeUnit.SECONDS) : lease.grant(10);
+            var grant = timed ? lease.grant(10, Duration.ofSeconds(5)) : lease.grant(10);
             var failure = assertThatThrownBy(() -> grant.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class);
             if (!disconnect) {
                 failure.cause().isInstanceOfSatisfying(InvalidStatusException.class,
@@ -106,7 +107,7 @@ class LeaseGrantTest {
             .handler(message -> received.complete(request.timeout())));
 
         try (Client client = listen().build()) {
-            var grant = client.getLeaseClient().grant(10, 2, TimeUnit.SECONDS);
+            var grant = client.getLeaseClient().grant(10, Duration.ofSeconds(2));
             assertThat(received.get(5, TimeUnit.SECONDS)).isPositive();
             assertDeadlineExceeded(grant);
             assertThat(cancelled.get(5, TimeUnit.SECONDS)).isEqualTo(GrpcError.CANCELLED);
@@ -127,7 +128,7 @@ class LeaseGrantTest {
         try (var user = SecureByteSequence.from("user");
             var password = SecureByteSequence.from("password");
             Client client = listen().user(user).password(password).retryDelay(10_000).retryMaxDelay(20_000).build()) {
-            var grant = client.getLeaseClient().grant(10, 2, TimeUnit.SECONDS);
+            var grant = client.getLeaseClient().grant(10, Duration.ofSeconds(2));
             firstGrant.get(5, TimeUnit.SECONDS);
             assertDeadlineExceeded(grant);
             assertThat(authentications).hasValue(1);
@@ -149,7 +150,7 @@ class LeaseGrantTest {
             var password = SecureByteSequence.from("password");
             Client client = listen().user(user).password(password).build()) {
             var lease = client.getLeaseClient();
-            var grant = lease.grant(10, cancel ? 30 : 2, TimeUnit.SECONDS);
+            var grant = lease.grant(10, Duration.ofSeconds(cancel ? 30 : 2));
             var response = authentication.get(5, TimeUnit.SECONDS);
             if (cancel) {
                 assertThat(grant.cancel(false)).isTrue();
@@ -185,7 +186,7 @@ class LeaseGrantTest {
             var password = SecureByteSequence.from("password");
             Client client = listen().user(user).password(password).build()) {
             var lease = client.getLeaseClient();
-            var grant = timed ? lease.grant(10, 5, TimeUnit.SECONDS) : lease.grant(10);
+            var grant = timed ? lease.grant(10, Duration.ofSeconds(5)) : lease.grant(10);
             assertThat(grant.get(5, TimeUnit.SECONDS).getID()).isEqualTo(1);
             assertThat(authentications).hasValue(2);
             assertThat(requests).hasValue(2);
@@ -201,7 +202,8 @@ class LeaseGrantTest {
         }));
 
         try (Client client = listen().build()) {
-            assertDeadlineExceeded(client.getLeaseClient().grant(10, 0, TimeUnit.SECONDS));
+            assertDeadlineExceeded(client.getLeaseClient().grant(10, Duration.ZERO));
+            assertDeadlineExceeded(client.getLeaseClient().grant(10, Duration.ofNanos(-1)));
             assertThat(requests).hasValue(0);
         }
     }

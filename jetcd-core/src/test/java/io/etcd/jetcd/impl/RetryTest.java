@@ -123,7 +123,7 @@ public class RetryTest {
             var endpoint = "http://" + EtcdConstants.LOCALHOST + ":" + server.actualPort();
             try (Client client = Client.builder(endpoint).retryDelay(100).retryMaxAttempts(1).build()) {
                 var kv = client.getKVClient();
-                var result = kv.get(bytesOf("key"), GetOption.DEFAULT, 2, TimeUnit.SECONDS);
+                var result = kv.get(bytesOf("key"), GetOption.DEFAULT, Duration.ofSeconds(2));
                 assertThat(second.get(5, TimeUnit.SECONDS)).isPositive().isLessThan(first.get(5, TimeUnit.SECONDS));
                 assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
                     .cause().isInstanceOfSatisfying(EtcdException.class,
@@ -162,7 +162,7 @@ public class RetryTest {
                 .vertx(vertx).connectTimeout(Duration.ofSeconds(2)).retryDelay(10).retryMaxAttempts(2).build()) {
                 var kv = client.getKVClient();
                 var key = bytesOf("sample_key");
-                var read = timed ? kv.get(key, GetOption.DEFAULT, 5, TimeUnit.SECONDS) : kv.get(key);
+                var read = timed ? kv.get(key, GetOption.DEFAULT, Duration.ofSeconds(5)) : kv.get(key);
                 assertThat(read.get(5, TimeUnit.SECONDS).getHeader().getMemberId()).isEqualTo(42);
                 assertThat(rejectedConnections).hasValueGreaterThan(0);
             }

@@ -16,6 +16,7 @@
 
 package io.etcd.jetcd.impl;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -81,14 +82,13 @@ final class LeaseClient extends AbstractClient implements Lease {
     }
 
     @Override
-    public CompletableFuture<LeaseGrantResponse> grant(long ttl, long timeout, TimeUnit unit) {
+    public CompletableFuture<LeaseGrantResponse> grant(long ttl, Duration timeout) {
         return executeWithDeadline(
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseGrant,
             grantRequest(ttl),
             LeaseGrantResponse::new,
             false,
-            timeout,
-            requireNonNull(unit, "unit should not be null"));
+            timeout);
     }
 
     private static io.etcd.jetcd.api.LeaseGrantRequest grantRequest(long ttl) {

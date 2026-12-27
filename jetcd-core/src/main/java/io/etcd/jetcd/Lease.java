@@ -16,8 +16,8 @@
 
 package io.etcd.jetcd;
 
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import io.etcd.jetcd.common.exception.ErrorCode;
@@ -50,10 +50,9 @@ public interface Lease extends CloseableClient {
      *
      * @param  ttl     ttl value, unit seconds
      * @param  timeout the maximum time to wait. A nonpositive value creates an expired deadline
-     * @param  unit    the time unit of the timeout argument
      * @return         the grant response
      */
-    CompletableFuture<LeaseGrantResponse> grant(long ttl, long timeout, TimeUnit unit);
+    CompletableFuture<LeaseGrantResponse> grant(long ttl, Duration timeout);
 
     /**
      * revoke one lease and the key bind to this lease will be removed.

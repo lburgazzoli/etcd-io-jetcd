@@ -61,13 +61,18 @@ Response wrappers such as `GetResponse` still use methods such as `getKvs()`.
 
 ## Configure connection timing
 
+For timed `KV.get` and `Lease.grant`, replace the timeout and `TimeUnit` pair
+with a `java.time.Duration`. For example, change `grant(60, 500, TimeUnit.MILLISECONDS)`
+to `grant(60, Duration.ofMillis(500))`. The lease TTL remains in seconds.
+Zero and negative durations expire immediately.
+
 - `connectTimeout(Duration)` controls TCP connection establishment for cluster and direct member requests. It overrides the TCP timeout supplied through `httpClientOptions(...)`. Configure TLS handshake timing separately through `HttpClientOptions`. [Vert.x client options](https://vertx.io/docs/5.2.3/apidocs/io/vertx/core/http/HttpClientOptions.html)
 - Remove `waitForReady(...)`. For retryable operations, use `retryMaxAttempts` and `retryMaxDuration` to configure retries after a failure. [gRPC wait-for-ready](https://grpc.io/docs/guides/wait-for-ready/)
-- Use `kv.get(key, GetOption.DEFAULT, 5, TimeUnit.SECONDS)` to bound the entire read, including authentication and retries. A timeout on `CompletableFuture.get` only limits how long the caller waits.
+- Use `kv.get(key, GetOption.DEFAULT, Duration.ofSeconds(5))` to bound the entire read, including authentication and retries. A timeout on `CompletableFuture.get` only limits how long the caller waits.
 - KV writes retry after a confirmed invalid token, stale auth revision, or an explicit no-address or no-connection rejection. Use `withAutoRetry()` on the write options if your application can safely repeat the write after a connection failure or `UNAVAILABLE`. A generic `UNKNOWN` or `INVALID_ARGUMENT` response does not trigger a retry.
 - Remove `keepaliveTime(...)` and `keepaliveWithoutCalls(...)`. The Vert.x client's `setHttp2KeepAliveTimeout(...)` controls how long an idle pooled connection stays open. Periodic gRPC HTTP/2 pings have separate semantics. [gRPC keepalive](https://grpc.io/docs/guides/keepalive/) · [Vert.x HTTP/2 pool timeout](https://vertx.io/docs/5.2.3/apidocs/io/vertx/core/http/HttpClientOptions.html#setHttp2KeepAliveTimeout(int))
 - Use `leaseKeepAliveTimeout(Duration)` in place of `keepaliveTimeout(Duration)` to limit the wait for the first lease renewal response.
-- Lease grants retry only after a confirmed token rejection. The timeout on `grant(ttl, timeout, unit)` covers authentication, retries, and the grant response.
+- Lease grants retry only after a confirmed token rejection. The timeout on `grant(ttl, Duration.ofSeconds(5))` covers authentication, retries, and the grant response.
 
 ## Locks and elections
 

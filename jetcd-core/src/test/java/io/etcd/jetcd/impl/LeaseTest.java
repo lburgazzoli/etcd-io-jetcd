@@ -17,6 +17,7 @@
 package io.etcd.jetcd.impl;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -94,7 +95,7 @@ public class LeaseTest {
         Lease lc = c.getLeaseClient();
 
         try {
-            long leaseID = lc.grant(5, 10, TimeUnit.SECONDS).get().getID();
+            long leaseID = lc.grant(5, Duration.ofSeconds(10)).get().getID();
             kvClient.put(KEY, VALUE, PutOption.builder().withLeaseId(leaseID).build()).get();
             assertThat(kvClient.get(KEY).get().getCount()).isEqualTo(1);
 
@@ -106,7 +107,7 @@ public class LeaseTest {
             assertThatNoException()
                 .isThrownBy(c::close);
             assertThatExceptionOfType(ExecutionException.class)
-                .isThrownBy(() -> lc.grant(5, 2, TimeUnit.SECONDS).get().getID())
+                .isThrownBy(() -> lc.grant(5, Duration.ofSeconds(2)).get().getID())
                 .withCauseInstanceOf(RejectedExecutionException.class);
         }
     }
@@ -176,7 +177,7 @@ public class LeaseTest {
 
             Lease.Listener observer = Lease.listener(resp::set, error::set);
 
-            long leaseID = lc.grant(5, 10, TimeUnit.SECONDS).get().getID();
+            long leaseID = lc.grant(5, Duration.ofSeconds(10)).get().getID();
 
             kvClient.put(KEY, VALUE, PutOption.builder().withLeaseId(leaseID).build()).get();
             assertThat(kvClient.get(KEY).get().getCount()).isEqualTo(1);

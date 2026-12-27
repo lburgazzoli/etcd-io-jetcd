@@ -18,6 +18,7 @@ package io.etcd.jetcd.impl;
 
 import java.net.ConnectException;
 import java.nio.channels.ClosedChannelException;
+import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -164,15 +165,15 @@ abstract class AbstractClient {
         Req request,
         Function<Resp, T> resultConvert,
         boolean retryTransportFailures,
-        long timeout,
-        TimeUnit unit) {
+        Duration timeout) {
 
-        if (timeout <= 0) {
+        long timeoutNanos = TimeUnit.NANOSECONDS.convert(timeout);
+        if (timeoutNanos <= 0) {
             return CompletableFuture.failedFuture(deadlineExceeded());
         }
         final Timer deadline;
         try {
-            deadline = grpcService.vertx().timer(timeout, unit);
+            deadline = grpcService.vertx().timer(timeoutNanos, TimeUnit.NANOSECONDS);
         } catch (RejectedExecutionException error) {
             return CompletableFuture.failedFuture(error);
         }
