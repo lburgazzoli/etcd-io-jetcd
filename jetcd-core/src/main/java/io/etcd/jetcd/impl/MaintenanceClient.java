@@ -71,7 +71,7 @@ final class MaintenanceClient implements Maintenance {
     @Override
     public CompletableFuture<AlarmResponse> disarmAlarm(AlarmMember member) {
         checkArgument(member.memberId() != 0, "the member id can not be 0");
-        checkArgument(member.alarmType() != AlarmType.NONE, "alarm type can not be NONE");
+        checkArgument(member.alarmType() == AlarmType.NOSPACE, "only NOSPACE alarms can be disarmed");
 
         io.etcd.jetcd.api.AlarmRequest alarmRequest = io.etcd.jetcd.api.AlarmRequest.newBuilder()
             .setAlarm(io.etcd.jetcd.api.AlarmType.NOSPACE)

@@ -59,10 +59,11 @@ public interface Maintenance extends CloseableClient {
     CompletableFuture<AlarmResponse> listAlarms();
 
     /**
-     * Disarms the specified alarm on a cluster member.
+     * Disarms a NOSPACE alarm on a cluster member.
      *
-     * @param  member the alarm
-     * @return        the response result
+     * @param  member                   the alarm
+     * @return                          the response result
+     * @throws IllegalArgumentException if the member ID is zero or the alarm type is unsupported
      */
     CompletableFuture<AlarmResponse> disarmAlarm(AlarmMember member);
 

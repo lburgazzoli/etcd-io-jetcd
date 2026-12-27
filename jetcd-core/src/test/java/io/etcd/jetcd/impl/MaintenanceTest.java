@@ -37,6 +37,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.Maintenance;
@@ -46,6 +49,7 @@ import io.etcd.jetcd.maintenance.StatusResponse;
 import io.etcd.jetcd.test.EtcdClusterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Fail.fail;
 
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
@@ -141,6 +145,14 @@ public class MaintenanceTest {
     @Test
     public void testHashKV() throws ExecutionException, InterruptedException {
         maintenance.hashKV(endpoints.get(0), 0).get();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AlarmType.class, names = { "NONE", "UNRECOGNIZED" })
+    void rejectsUnsupportedAlarmsBeforeSendingARequest(AlarmType type) {
+        var alarm = new AlarmMember(1, type);
+        assertThatIllegalArgumentException().isThrownBy(() -> maintenance.disarmAlarm(alarm));
     }
 
     @Test

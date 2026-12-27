@@ -64,7 +64,8 @@ Response wrappers such as `GetResponse` still use methods such as `getKvs()`.
 | Type | Previous call | Replacement |
 | --- | --- | --- |
 | `Cluster` | `cluster.listMember()` | `cluster.listMembers()` |
-| `Maintenance` | `maintenance.alarmDisarm(member)` | `maintenance.disarmAlarm(member)` |
+| `Maintenance` | `maintenance.alarmDisarm(member)` | `maintenance.disarmAlarm(member)` for a `NOSPACE` alarm |
+| `AlarmMember` | `member.getMemberId()`, `member.getAlarmType()` | `member.memberId()`, `member.alarmType()` |
 | `GetOption` | `GetOption.newBuilder()` | `GetOption.builder()` |
 | `GetOption` | `option.getLimit()`, `option.isPrefix()` | `option.limit()`, `option.prefix()` |
 | `WatchEvent` | `event.getKeyValue()`, `event.getPrevKV()`, `event.getEventType()` | `event.keyValue()`, `event.prevKV()`, `event.eventType()` |
