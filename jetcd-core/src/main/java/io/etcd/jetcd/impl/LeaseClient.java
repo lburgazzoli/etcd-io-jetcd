@@ -139,10 +139,14 @@ final class LeaseClient extends AbstractClient implements Lease {
         return manual.renew(leaseId);
     }
 
+    CompletableFuture<Void> closeAsync() {
+        manual.close();
+        return keepAlive.close();
+    }
+
     @Override
     public void close() {
-        manual.close();
-        CompletableFuture<Void> notifications = keepAlive.close();
+        var notifications = closeAsync();
         // A listener may close the lease client from its own callback.
         if (Context.isOnVertxThread()) {
             return;

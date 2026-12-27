@@ -17,8 +17,10 @@
 package io.etcd.jetcd.impl;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,25 +34,27 @@ import io.etcd.jetcd.Lease;
 import io.etcd.jetcd.Lock;
 import io.etcd.jetcd.Maintenance;
 import io.etcd.jetcd.Watch;
-import io.etcd.jetcd.common.suppliers.CloseableSupplier;
-import io.etcd.jetcd.common.suppliers.Suppliers;
+import io.etcd.jetcd.common.exception.ClosedClientException;
 import io.etcd.jetcd.grpc.GrpcService;
+import io.vertx.core.Context;
 
 /**
  * Etcd Client implementation.
  */
 public final class Client implements io.etcd.jetcd.Client {
     private static final Logger LOG = LoggerFactory.getLogger(Client.class);
+    private static final long CLOSE_TIMEOUT_SECONDS = 15;
 
     private final GrpcService grpcService;
-    private final CloseableSupplier<KV> kvClient;
-    private final CloseableSupplier<Auth> authClient;
-    private final CloseableSupplier<Maintenance> maintenanceClient;
-    private final CloseableSupplier<Cluster> clusterClient;
-    private final CloseableSupplier<Lease> leaseClient;
-    private final CloseableSupplier<Watch> watchClient;
-    private final CloseableSupplier<Lock> lockClient;
-    private final CloseableSupplier<Election> electionClient;
+    private final Service<AuthClient> authClient = new Service<>(AuthClient::new);
+    private final Service<KVClient> kvClient = new Service<>(KVClient::new);
+    private final Service<ClusterClient> clusterClient = new Service<>(ClusterClient::new);
+    private final Service<MaintenanceClient> maintenanceClient = new Service<>(MaintenanceClient::new);
+    private final Service<LeaseClient> leaseClient = new Service<>(LeaseClient::new);
+    private final Service<WatchClient> watchClient = new Service<>(WatchClient::new);
+    private final Service<LockClient> lockClient = new Service<>(LockClient::new);
+    private final Service<ElectionClient> electionClient = new Service<>(ElectionClient::new);
+    private CompletableFuture<Void> shutdown;
 
     /**
      * Creates a new Client instance from the builder.
@@ -59,14 +63,6 @@ public final class Client implements io.etcd.jetcd.Client {
      */
     public Client(ClientBuilder clientBuilder) {
         this.grpcService = new GrpcService(clientBuilder.copy());
-        this.kvClient = Suppliers.memoizingCloseable(() -> new KVClient(this.grpcService));
-        this.authClient = Suppliers.memoizingCloseable(() -> new AuthClient(this.grpcService));
-        this.maintenanceClient = Suppliers.memoizingCloseable(() -> new MaintenanceClient(this.grpcService));
-        this.clusterClient = Suppliers.memoizingCloseable(() -> new ClusterClient(this.grpcService));
-        this.leaseClient = Suppliers.memoizingCloseable(() -> new LeaseClient(this.grpcService));
-        this.watchClient = Suppliers.memoizingCloseable(() -> new WatchClient(this.grpcService));
-        this.lockClient = Suppliers.memoizingCloseable(() -> new LockClient(this.grpcService));
-        this.electionClient = Suppliers.memoizingCloseable(() -> new ElectionClient(this.grpcService));
     }
 
     @Override
@@ -110,41 +106,72 @@ public final class Client implements io.etcd.jetcd.Client {
     }
 
     @Override
-    public synchronized void close() {
+    public void close() {
+        var closing = closeAsync();
+        // Shutdown drains callbacks on Vert.x. Never wait for the caller's own callback or event loop.
+        if (Context.isOnVertxThread()) {
+            return;
+        }
         try {
-            closeAsync().get(15, TimeUnit.SECONDS);
+            closing.get(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (TimeoutException e) {
             LOG.warn("Timeout waiting for Client to close");
-        } catch (Exception e) {
-            LOG.error("Error closing Client", e);
+        } catch (ExecutionException e) {
+            LOG.error("Error closing Client", e.getCause());
         }
     }
 
     @Override
     public synchronized CompletableFuture<Void> closeAsync() {
-        grpcService.beginShutdown();
-        CompletableFuture<?>[] closeFutures = {
-                closeQuietly(authClient),
-                closeQuietly(kvClient),
-                closeQuietly(clusterClient),
-                closeQuietly(maintenanceClient),
-                closeQuietly(leaseClient),
-                closeQuietly(watchClient),
-                closeQuietly(lockClient),
-                closeQuietly(electionClient)
-        };
-
-        return CompletableFuture.allOf(closeFutures)
-            .thenCompose(v -> grpcService.close());
+        if (shutdown == null) {
+            grpcService.beginShutdown();
+            shutdown = CompletableFuture.allOf(
+                watchClient.closeIfInitialized(WatchClient::closeAsync),
+                leaseClient.closeIfInitialized(LeaseClient::closeAsync),
+                electionClient.closeIfInitialized(election -> {
+                    election.close();
+                    return CompletableFuture.completedFuture(null);
+                }))
+                .orTimeout(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .exceptionally(error -> {
+                    LOG.warn("Error draining client callbacks", error);
+                    return null;
+                })
+                .thenComposeAsync(ignored -> grpcService.close());
+        }
+        // Each caller can cancel or time out its own wait without interrupting cleanup.
+        return shutdown.copy();
     }
 
-    private CompletableFuture<Void> closeQuietly(CloseableSupplier<?> supplier) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                supplier.close();
-            } catch (Exception e) {
-                LOG.warn("Error closing supplier", e);
+    /** First use and shutdown share the client lock, so a service cannot be created after shutdown starts. */
+    private final class Service<T> {
+        private final Function<GrpcService, T> factory;
+        private T instance;
+
+        Service(Function<GrpcService, T> factory) {
+            this.factory = factory;
+        }
+
+        T get() {
+            synchronized (Client.this) {
+                if (shutdown != null) {
+                    throw new ClosedClientException("Client is closing");
+                }
+                if (instance == null) {
+                    instance = factory.apply(grpcService);
+                }
+                return instance;
             }
-        });
+        }
+
+        CompletableFuture<Void> closeIfInitialized(Function<T, CompletableFuture<Void>> close) {
+            if (instance == null) {
+                return CompletableFuture.completedFuture(null);
+            }
+            // A service may complete user futures during shutdown. Run it outside the client lock.
+            return CompletableFuture.completedFuture(instance).thenComposeAsync(close);
+        }
     }
 }

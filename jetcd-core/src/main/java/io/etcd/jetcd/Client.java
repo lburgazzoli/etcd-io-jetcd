@@ -19,6 +19,7 @@ package io.etcd.jetcd;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.concurrent.CompletableFuture;
 
 import io.etcd.jetcd.resolver.ServiceResolver;
 import io.etcd.jetcd.resolver.ServiceResolvers;
@@ -89,16 +90,23 @@ public interface Client extends AutoCloseable {
      */
     Election getElectionClient();
 
+    /**
+     * Starts shutdown and waits up to 15 seconds on ordinary application threads.
+     * On Vert.x event loops and workers, including listener callbacks, returns without
+     * waiting. Use {@link #closeAsync()} to observe completion.
+     */
     @Override
     void close();
 
     /**
      * Asynchronously closes the client and all its resources.
-     * Provides better control over shutdown timeout compared to synchronous close().
+     * Repeated calls observe the same shutdown. Cancelling a returned future only stops
+     * that caller's wait. Once shutdown starts, service getters throw
+     * {@link io.etcd.jetcd.common.exception.ClosedClientException}.
      *
      * @return CompletableFuture that completes when client is fully closed
      */
-    java.util.concurrent.CompletableFuture<Void> closeAsync();
+    CompletableFuture<Void> closeAsync();
 
     /**
      * Returns a new {@link ClientBuilder} preconfigured with static addresses.

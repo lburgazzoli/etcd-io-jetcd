@@ -38,6 +38,7 @@ import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.ClientBuilder;
 import io.etcd.jetcd.Watch;
+import io.etcd.jetcd.common.exception.ClosedClientException;
 import io.etcd.jetcd.common.exception.CompactedException;
 import io.etcd.jetcd.common.exception.ErrorCode;
 import io.etcd.jetcd.common.exception.EtcdException;
@@ -185,6 +186,55 @@ class WatchReconnectRevisionTest {
                 assertThat(watcher.isClosed()).isFalse();
                 deliverEvent(third, responses, key, 11);
             }
+        } finally {
+            await(vertx.close());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void parentCloseDoesNotBlockWatchCallbackOrEventLoop(boolean fromEventLoop) throws Exception {
+        var vertx = Vertx.vertx(new VertxOptions().setEventLoopPoolSize(1).setWorkerPoolSize(1));
+        BlockingQueue<Subscription> subscriptions = new LinkedBlockingQueue<>();
+        var returned = new CompletableFuture<Void>();
+        var completed = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        try (Client client = startServer(vertx, subscriptions).build()) {
+            var option = WatchOption.builder().withCreateNotify().build();
+            Runnable close = () -> {
+                client.close();
+                returned.complete(null);
+            };
+            var watcher = client.getWatchClient().watch(TestUtil.bytesOf("key"), option, response -> {
+                if (fromEventLoop) {
+                    vertx.runOnContext(ignored -> close.run());
+                } else {
+                    close.run();
+                }
+                release.orTimeout(10, TimeUnit.SECONDS).join();
+            }, returned::completeExceptionally, () -> completed.complete(null));
+            var subscription = nextSubscription(subscriptions, 0);
+            await(subscription.stream().write(io.etcd.jetcd.api.WatchResponse.newBuilder()
+                .setCreated(true).setWatchId(1).build()));
+
+            try {
+                returned.get(5, TimeUnit.SECONDS);
+                assertThat(client.closeAsync().cancel(false)).isTrue();
+                assertThat(client.closeAsync()).isNotDone();
+                assertThatThrownBy(client::getWatchClient).isInstanceOf(ClosedClientException.class);
+                assertThatThrownBy(client::getLeaseClient).isInstanceOf(ClosedClientException.class);
+                assertThat(completed).isNotDone();
+            } finally {
+                release.complete(null);
+            }
+            client.closeAsync().get(5, TimeUnit.SECONDS);
+            assertThat(completed).isCompleted();
+            assertThat(watcher.isClosed()).isTrue();
+
+            // The caller still owns this Vert.x instance.
+            var active = new CompletableFuture<Void>();
+            vertx.runOnContext(active::complete);
+            active.get(5, TimeUnit.SECONDS);
         } finally {
             await(vertx.close());
         }

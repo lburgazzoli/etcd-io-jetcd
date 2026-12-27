@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.Lease;
@@ -288,8 +290,9 @@ class LeaseKeepAliveStreamEndTest {
             "lease not found");
     }
 
-    @Test
-    void renewsWhenStartedFromTheOnlyWorkerAndAllowsReentrantClose() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void renewsWhenStartedFromTheOnlyWorkerAndAllowsReentrantClose(boolean closeParent) throws Exception {
         var callbackStarted = new CompletableFuture<Void>();
         var releaseCallback = new CompletableFuture<Void>();
         var renewedWhileBlocked = new CompletableFuture<Void>();
@@ -312,7 +315,11 @@ class LeaseKeepAliveStreamEndTest {
                     lease.keepAlive(1, response -> {
                         if (callbackStarted.complete(null)) {
                             releaseCallback.orTimeout(10, TimeUnit.SECONDS).join();
-                            lease.close();
+                            if (closeParent) {
+                                client.close();
+                            } else {
+                                lease.close();
+                            }
                             returnedFromClose.complete(null);
                         }
                     }, terminal::complete);
@@ -328,6 +335,10 @@ class LeaseKeepAliveStreamEndTest {
             releaseCallback.complete(null);
         }
         returnedFromClose.get(5, TimeUnit.SECONDS);
+        if (closeParent) {
+            client.closeAsync().get(5, TimeUnit.SECONDS);
+            assertThat(terminal).isCompleted();
+        }
         assertThat(terminal.get(5, TimeUnit.SECONDS)).isInstanceOf(ClosedClientException.class);
     }
 

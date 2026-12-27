@@ -45,6 +45,11 @@ try (SecureByteSequence user = SecureByteSequence.from(username);
 }
 ```
 
+On a Vert.x worker or event loop, including a listener callback, `client.close()`
+starts shutdown and returns immediately. Use `client.closeAsync()` to observe
+completion without blocking the callback. Cancelling a returned future does
+not stop cleanup. Service getters reject calls once shutdown begins.
+
 Remove calls to `useVertx()`. When jetcd creates Vert.x, it prefers native transport if available and otherwise uses NIO. If you pass a Vert.x instance with `vertx(vertx)`, the application owns that instance. Close the jetcd client before shutting down the shared Vert.x instance.
 
 ## Update client methods and record accessors

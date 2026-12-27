@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Watch;
@@ -38,13 +37,12 @@ import static io.etcd.jetcd.common.exception.EtcdExceptionFactory.newClosedWatch
 final class WatchClient extends AbstractClient implements Watch {
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(15);
 
-    private final AtomicBoolean closed;
+    private volatile CompletableFuture<Void> closing;
     private final List<WatchConnection> watchers;
     private final ByteSequence namespace;
 
     WatchClient(GrpcService grpcService) {
         super(grpcService);
-        this.closed = new AtomicBoolean();
         this.watchers = new CopyOnWriteArrayList<>();
         this.namespace = grpcService.getNamespace();
     }
@@ -67,8 +65,8 @@ final class WatchClient extends AbstractClient implements Watch {
         return ready;
     }
 
-    private WatchConnection createWatcher(ByteSequence key, WatchOption option, Listener listener) {
-        if (closed.get()) {
+    private synchronized WatchConnection createWatcher(ByteSequence key, WatchOption option, Listener listener) {
+        if (closing != null) {
             throw newClosedWatchClientException();
         }
 
@@ -81,30 +79,27 @@ final class WatchClient extends AbstractClient implements Watch {
             watchers::remove);
 
         watchers.add(watcher);
-        if (closed.get()) {
-            var unused = watcher.closeAsync();
-            throw newClosedWatchClientException();
-        }
         watcher.start();
         return watcher;
     }
 
+    synchronized CompletableFuture<Void> closeAsync() {
+        if (closing == null) {
+            closing = CompletableFuture.allOf(watchers.stream()
+                .map(watcher -> watcher.closeAsync().thenCompose(ignored -> watcher.callbacksClosed()))
+                .toArray(CompletableFuture[]::new));
+        }
+        return closing;
+    }
+
     @Override
     public void close() {
-        if (!closed.compareAndSet(false, true)) {
+        var drained = closeAsync();
+        if (Context.isOnVertxThread()) {
             return;
         }
-
         try {
-            // A listener can close the watch client. Do not wait for that callback to return.
-            boolean fromVertx = Context.isOnVertxThread();
-            var closing = CompletableFuture.allOf(watchers.stream()
-                .map(watcher -> fromVertx ? watcher.closeAsync()
-                    : watcher.closeAsync().thenCompose(ignored -> watcher.callbacksClosed()))
-                .toArray(CompletableFuture[]::new));
-            if (!Context.isOnEventLoopThread()) {
-                closing.get(CLOSE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-            }
+            drained.get(CLOSE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
@@ -114,7 +109,7 @@ final class WatchClient extends AbstractClient implements Watch {
 
     @Override
     public void requestProgress() {
-        if (closed.get()) {
+        if (closing != null) {
             return;
         }
 
