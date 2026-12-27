@@ -18,6 +18,7 @@ package io.etcd.jetcd.impl;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -53,6 +54,7 @@ import io.vertx.core.VerticleBase;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.http.HttpClosedException;
 import io.vertx.core.http.HttpConnection;
 import io.vertx.grpc.common.GrpcError;
 import io.vertx.grpc.common.GrpcMessageDecoder;
@@ -359,7 +361,12 @@ class WatchReconnectRevisionTest {
             var watcher = client.getWatchClient().watch(key, option, responses::add, error::complete)) {
             var subscription = nextSubscription(subscriptions, 0);
             acknowledge(subscription, responses, 10);
-            writeEvent(subscription, key, 11, false);
+            try {
+                writeEvent(subscription, key, 11, false);
+            } catch (ExecutionException e) {
+                // The client can reset the stream before the server observes write completion.
+                assertThat(e).hasCauseInstanceOf(HttpClosedException.class);
+            }
             assertThat(error.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(MessageSizeOverflowException.class);
             assertThat(responses).isEmpty();
             assertThat(watcher.isClosed()).isTrue();
