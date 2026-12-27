@@ -44,7 +44,7 @@ notifications, compare the events and the revision fields your test needs.
 ```java
 Watch.Watcher watcher = client.getWatchClient().watch(
     ByteSequence.from("/prefix"),
-    WatchOption.builder().isPrefix(true).build(),
+    WatchOption.builder().withPrefix().build(),
     new Watch.Listener() {
         @Override
         public void onNext(WatchResponse response) {

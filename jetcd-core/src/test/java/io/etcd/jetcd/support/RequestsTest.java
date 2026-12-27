@@ -39,7 +39,7 @@ class RequestsTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void rangeRequestStopsBeforeNamespaceSuccessor(boolean prefix) {
-        GetOption option = prefix ? GetOption.builder().isPrefix(true).build()
+        GetOption option = prefix ? GetOption.builder().withPrefix().build()
             : GetOption.builder().withRange(UNBOUNDED_END).build();
 
         RangeRequest request = Requests.mapRangeRequest(KEY, option, NAMESPACE);
@@ -51,7 +51,7 @@ class RequestsTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void deleteRequestStopsBeforeNamespaceSuccessor(boolean prefix) {
-        DeleteOption option = prefix ? DeleteOption.builder().isPrefix(true).build()
+        DeleteOption option = prefix ? DeleteOption.builder().withPrefix().build()
             : DeleteOption.builder().withRange(UNBOUNDED_END).build();
 
         DeleteRangeRequest request = Requests.mapDeleteRequest(KEY, option, NAMESPACE);

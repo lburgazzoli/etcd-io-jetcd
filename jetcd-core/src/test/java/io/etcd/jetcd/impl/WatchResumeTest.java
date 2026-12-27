@@ -72,7 +72,7 @@ public class WatchResumeTest {
             var kv = client.getKVClient();
             kv.put(first, previous).get(5, TimeUnit.SECONDS);
             kv.put(second, previous).get(5, TimeUnit.SECONDS);
-            var option = WatchOption.builder().isPrefix(true).withCreateNotify(true).withPrevKV(true).withFragment(true)
+            var option = WatchOption.builder().withPrefix().withCreateNotify(true).withPrevKV(true).withFragment(true)
                 .build();
             var created = new CompletableFuture<Void>();
             var received = new CompletableFuture<WatchResponse>();

@@ -70,7 +70,7 @@ public class AuthTokenRefreshTest {
         try (Client client = createAuthClient()) {
             var name = TestUtil.randomByteSequence();
             var prefix = name.concat(ByteSequence.NAMESPACE_DELIMITER);
-            var range = GetOption.builder().isPrefix(true).build();
+            var range = GetOption.builder().withPrefix().build();
             var leases = client.getLeaseClient();
             long owner = leases.grant(60).get(5, TimeUnit.SECONDS).getID();
             long waiter = leases.grant(60).get(5, TimeUnit.SECONDS).getID();

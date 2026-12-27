@@ -145,7 +145,7 @@ public class KVTest {
         putKeysWithPrefix(prefix, numPrefix);
 
         GetOption option = GetOption.builder().withSortField(SortTarget.KEY).withSortOrder(SortOrder.DESCEND)
-            .isPrefix(true).build();
+            .withPrefix().build();
         CompletableFuture<GetResponse> getFeature = kvClient.get(bytesOf(prefix), option);
         GetResponse response = getFeature.get();
 
@@ -182,12 +182,12 @@ public class KVTest {
         putKeysWithPrefix(prefix, numPrefixes);
 
         // verify get withPrefix.
-        CompletableFuture<GetResponse> getFuture = kvClient.get(key, GetOption.builder().isPrefix(true).build());
+        CompletableFuture<GetResponse> getFuture = kvClient.get(key, GetOption.builder().withPrefix().build());
         GetResponse getResp = getFuture.get();
         assertThat(getResp.getCount()).isEqualTo(numPrefixes);
 
         // verify del withPrefix.
-        DeleteOption deleteOpt = DeleteOption.builder().isPrefix(true).build();
+        DeleteOption deleteOpt = DeleteOption.builder().withPrefix().build();
         CompletableFuture<DeleteResponse> delFuture = kvClient.delete(key, deleteOpt);
         DeleteResponse delResp = delFuture.get();
         assertThat(delResp.getDeleted()).isEqualTo(numPrefixes);
@@ -235,8 +235,8 @@ public class KVTest {
         //always false cmp
         Cmp cmp = new Cmp(sampleKey, Cmp.Op.EQUAL, CmpTarget.value(bytesOf("not_exists")));
         Op.PutOp putOp = Op.put(bytesOf("other_string"), bytesOf("other_value"), PutOption.DEFAULT);
-        Op.GetOp getByPrefix = Op.get(sampleKey, GetOption.builder().isPrefix(true).build());
-        Op.DeleteOp delete = Op.delete(sampleKey, DeleteOption.builder().isPrefix(true).withPrevKV(true).build());
+        Op.GetOp getByPrefix = Op.get(sampleKey, GetOption.builder().withPrefix().build());
+        Op.DeleteOp delete = Op.delete(sampleKey, DeleteOption.builder().withPrefix().withPrevKV(true).build());
         TxnResponse txnResponse = kvClient.txn().If(cmp)
             .Then(putOp).Else(getByPrefix, delete).commit().get();
         List<GetResponse> getResponse = txnResponse.getGetResponses();

@@ -36,7 +36,7 @@ import com.google.protobuf.ByteString;
 /** Best-effort cleanup when etcd cannot use the caller's credentials to remove a cancelled waiter. */
 final class WaiterCleanup {
     private static final Logger LOG = LoggerFactory.getLogger(WaiterCleanup.class);
-    private static final GetOption OLDEST = GetOption.builder().isPrefix(true).withLimit(1)
+    private static final GetOption OLDEST = GetOption.builder().withPrefix().withLimit(1)
         .withSortField(GetOption.SortTarget.CREATE).withSortOrder(GetOption.SortOrder.ASCEND).build();
 
     private WaiterCleanup() {

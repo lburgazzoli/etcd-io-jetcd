@@ -102,7 +102,7 @@ public class ElectionTest {
         assertThat(campaignResponse.getLeader().lease()).isEqualTo(leaseId);
         assertThat(campaignResponse.getLeader().name()).isEqualTo(electionName);
         // election is backed by standard key in etcd. let us examine it
-        GetOption getOption = GetOption.builder().isPrefix(true).build();
+        GetOption getOption = GetOption.builder().withPrefix().build();
         List<KeyValue> keys = kvClient.get(electionName, getOption).get().getKvs();
         assertThat(keys.size()).isEqualTo(1);
         assertThat(keys.get(0).getKey().toString()).isEqualTo(campaignResponse.getLeader().key().toString());
@@ -141,7 +141,7 @@ public class ElectionTest {
             var leader = electionClient.campaign(electionName, leaderLease, randomByteSequence())
                 .get(OPERATION_TIMEOUT, TimeUnit.SECONDS).getLeader();
             var contender = electionClient.campaign(electionName, contenderLease, randomByteSequence());
-            var range = GetOption.builder().isPrefix(true).build();
+            var range = GetOption.builder().withPrefix().build();
             await().atMost(OPERATION_TIMEOUT, TimeUnit.SECONDS).untilAsserted(() -> {
                 var queued = kvClient.get(electionName, range).get(OPERATION_TIMEOUT, TimeUnit.SECONDS);
                 assertThat(queued.getKvs()).extracting(KeyValue::getLease).containsExactlyInAnyOrder(leaderLease,
@@ -196,7 +196,7 @@ public class ElectionTest {
         assertThat(campaignResponse1.getLeader().revision()).isEqualTo(campaignResponse2.getLeader().revision());
 
         // latest proposal should be persisted
-        GetOption getOption = GetOption.builder().isPrefix(true).build();
+        GetOption getOption = GetOption.builder().withPrefix().build();
         List<KeyValue> keys = kvClient.get(electionName, getOption).get().getKvs();
         assertThat(keys.size()).isEqualTo(1);
         assertThat(keys.get(0).getValue()).isEqualTo(secondProposal);
@@ -216,7 +216,7 @@ public class ElectionTest {
         } catch (ExecutionException e) {
             assertThat(e.getCause()).isInstanceOf(NotLeaderException.class);
         }
-        GetOption getOption = GetOption.builder().isPrefix(true).build();
+        GetOption getOption = GetOption.builder().withPrefix().build();
         List<KeyValue> keys = kvClient.get(electionName, getOption).get().getKvs();
         assertThat(keys).isEmpty();
     }
@@ -294,7 +294,7 @@ public class ElectionTest {
         executor.awaitTermination(threadCount * OPERATION_TIMEOUT, TimeUnit.SECONDS);
         futures.forEach(f -> assertThat(f).isDone());
         assertThat(sharedVariable.get()).isEqualTo(threadCount);
-        GetOption getOption = GetOption.builder().isPrefix(true).build();
+        GetOption getOption = GetOption.builder().withPrefix().build();
         assertThat(kvClient.get(electionName, getOption).get().getCount()).isEqualTo(0L);
         for (int i = 0; i < threadCount; ++i) {
             clients.get(i).getLeaseClient().revoke(leases.get(i)).get();

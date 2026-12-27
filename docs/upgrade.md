@@ -61,6 +61,11 @@ Response wrappers such as `GetResponse` still use methods such as `getKvs()`.
 | `WatchEvent` | `event.getKeyValue()`, `event.getPrevKV()`, `event.getEventType()` | `event.keyValue()`, `event.prevKV()`, `event.eventType()` |
 | `LeaderKey` | `leader.getName()`, `leader.getKey()`, `leader.getRevision()`, `leader.getLease()` | `leader.name()`, `leader.key()`, `leader.revision()`, `leader.lease()` |
 
+For `GetOption`, `DeleteOption` and `WatchOption`, replace `builder.isPrefix(true)`
+with `builder.withPrefix()` and `builder.isPrefix(flag)` with `builder.withPrefix(flag)`.
+Pass the prefix as the key to the operation. Boolean builder methods support
+both forms, so `withPrevKV()` and `withPrevKV(true)` are equivalent.
+
 ## Configure connection timing
 
 For timed `KV.get` and `Lease.grant`, replace the timeout and `TimeUnit` pair

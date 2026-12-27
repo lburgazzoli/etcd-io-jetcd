@@ -42,6 +42,19 @@ class OptionBuilderTest {
     }
 
     @Test
+    void prefixMatchingCanBeEnabledAndReset() {
+        var get = GetOption.builder().withPrefix();
+        var delete = DeleteOption.builder().withPrefix();
+        var watch = WatchOption.builder().withPrefix();
+        assertThat(get.build().prefix()).isTrue();
+        assertThat(delete.build().prefix()).isTrue();
+        assertThat(watch.build().prefix()).isTrue();
+        assertThat(get.withPrefix(false).build()).isEqualTo(GetOption.DEFAULT);
+        assertThat(delete.withPrefix(false).build()).isEqualTo(DeleteOption.DEFAULT);
+        assertThat(watch.withPrefix(false).build()).isEqualTo(WatchOption.DEFAULT);
+    }
+
+    @Test
     void shortcutsEnableTheCorrespondingFlags() {
         assertThat(CompactOption.builder().withCompactPhysical().build().physical()).isTrue();
         assertThat(GetOption.builder().withSerializable().withKeysOnly().build())

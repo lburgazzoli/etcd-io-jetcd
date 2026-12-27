@@ -124,12 +124,21 @@ public record DeleteOption(
         }
 
         /**
-         * Enables 'Delete' requests to delete all the keys by prefix.
+         * Matches all keys starting with the supplied key.
          *
-         * @param  prefix flag to delete all the keys by prefix
-         * @return        builder
+         * @return this builder
          */
-        public Builder isPrefix(boolean prefix) {
+        public Builder withPrefix() {
+            return withPrefix(true);
+        }
+
+        /**
+         * Configures prefix matching on the supplied key.
+         *
+         * @param  prefix whether to match by prefix
+         * @return        this builder
+         */
+        public Builder withPrefix(boolean prefix) {
             this.prefix = prefix;
             return this;
         }
@@ -144,7 +153,7 @@ public record DeleteOption(
          *
          * @param      prefix the common prefix of all the keys that you want to delete
          * @return            builder
-         * @deprecated        Use {@link #isPrefix(boolean)} instead.
+         * @deprecated        Use {@link #withPrefix()} instead.
          */
         @Deprecated
         public Builder withPrefix(ByteSequence prefix) {

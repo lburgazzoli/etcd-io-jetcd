@@ -154,7 +154,7 @@ public class LockTest {
         var expired = leaseClient.timeToLive(lease, LeaseOption.DEFAULT).get(RPC_TIMEOUT, TimeUnit.SECONDS);
         assertThat(expired.getTTL()).isEqualTo(-1);
         var prefix = lockName.concat(ByteSequence.NAMESPACE_DELIMITER);
-        var remaining = client.getKVClient().get(prefix, GetOption.builder().isPrefix(true).build())
+        var remaining = client.getKVClient().get(prefix, GetOption.builder().withPrefix().build())
             .get(RPC_TIMEOUT, TimeUnit.SECONDS);
         assertThat(remaining.getKvs()).extracting(KeyValue::getKey).containsExactly(next);
     }
@@ -169,7 +169,7 @@ public class LockTest {
         var contender = lockClient.lock(lockName, 0);
 
         var prefix = lockName.concat(ByteSequence.NAMESPACE_DELIMITER);
-        var range = GetOption.builder().isPrefix(true).build();
+        var range = GetOption.builder().withPrefix().build();
         await().atMost(RPC_TIMEOUT, TimeUnit.SECONDS).untilAsserted(() -> {
             var queued = client.getKVClient().get(prefix, range).get(RPC_TIMEOUT, TimeUnit.SECONDS);
             assertThat(queued.getCount()).isEqualTo(2);
@@ -196,7 +196,7 @@ public class LockTest {
         try {
             var contender = lockClient.lock(lockName, contenderLease);
             var prefix = lockName.concat(ByteSequence.NAMESPACE_DELIMITER);
-            var range = GetOption.builder().isPrefix(true).build();
+            var range = GetOption.builder().withPrefix().build();
             await().atMost(RPC_TIMEOUT, TimeUnit.SECONDS).untilAsserted(() -> {
                 var queued = client.getKVClient().get(prefix, range).get(RPC_TIMEOUT, TimeUnit.SECONDS);
                 assertThat(queued.getKvs()).extracting(KeyValue::getLease).containsExactlyInAnyOrder(holderLease,
@@ -231,7 +231,7 @@ public class LockTest {
         assertThat(lockClient.lock(lockName, first).get(RPC_TIMEOUT, TimeUnit.SECONDS).getKey()).isEqualTo(owner.getKey());
         var waiting = lockClient.lock(lockName, second);
         var prefix = lockName.concat(ByteSequence.NAMESPACE_DELIMITER);
-        var range = GetOption.builder().isPrefix(true).build();
+        var range = GetOption.builder().withPrefix().build();
         await().atMost(RPC_TIMEOUT, TimeUnit.SECONDS).untilAsserted(
             () -> assertThat(client.getKVClient().get(prefix, range).get(RPC_TIMEOUT, TimeUnit.SECONDS).getKvs()).hasSize(2));
         var error = assertThrows(ExecutionException.class,

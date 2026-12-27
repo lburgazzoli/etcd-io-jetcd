@@ -287,7 +287,7 @@ class WatchReconnectRevisionTest {
         var first = TestUtil.bytesOf("key/first");
         var second = TestUtil.bytesOf("key/second");
         var third = TestUtil.bytesOf("key/third");
-        var option = WatchOption.builder().isPrefix(true).withRevision(12).withFragment(true).withCreateNotify(true).build();
+        var option = WatchOption.builder().withPrefix().withRevision(12).withFragment(true).withCreateNotify(true).build();
 
         try (Client client = startServer(vertx, subscriptions).build();
             var watcher = client.getWatchClient().watch(prefix, option, responses::add)) {
