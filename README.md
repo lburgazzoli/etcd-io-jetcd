@@ -9,7 +9,7 @@ jetcd is the official Java client for [etcd](https://github.com/etcd-io/etcd) v3
 
 ## Requirements
 
-Java 21 or later.
+Java 21 or later. CI tests Java 21, 25 and 27 against etcd 3.5, 3.6 and 3.7.
 
 ## Breaking changes and migration from 0.8.x
 

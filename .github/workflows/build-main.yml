@@ -49,12 +49,12 @@ jobs:
       - checks
     strategy:
       matrix:
-        java-version:
-          - 21
+        # Minimum supported Java, newer LTS, and latest GA.
+        java-version: ['21', '25', '27']
         etcd:
-          - quay.io/coreos/etcd:v3.5.36
-          - quay.io/coreos/etcd:v3.6.17
-          - quay.io/coreos/etcd:v3.7.4
+          - quay.io/coreos/etcd:v3.5.37
+          - quay.io/coreos/etcd:v3.6.18
+          - quay.io/coreos/etcd:v3.7.5
         test-group:
           - name: kv
             include-tags: kv

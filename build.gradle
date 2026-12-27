@@ -61,6 +61,8 @@ subprojects {
     }
 
     test {
+        inputs.property('etcdImage', providers.environmentVariable('ETCD_IMAGE').orElse(''))
+
         useJUnitPlatform {
             if (project.hasProperty('includeTags')) {
                 project.property('includeTags').split(',').each { tag ->

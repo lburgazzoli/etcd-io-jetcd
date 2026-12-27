@@ -45,7 +45,7 @@ public final class Etcd {
      *
      * @see #resolveContainerImage()
      */
-    public static final String CONTAINER_IMAGE = "quay.io/coreos/etcd:v3.7.4";
+    public static final String CONTAINER_IMAGE = "quay.io/coreos/etcd:v3.7.5";
 
     /**
      * Default port for etcd client communication.
