@@ -1,75 +1,109 @@
 ---
 name: jetcd-migrate
-description: Migrate or review Java applications and tests moving from jetcd 0.8.x (grpc-java) to the Vert.x gRPC client. Use for jetcd upgrade failures, removed client APIs, dependency conflicts, or changes in streaming and retry behavior.
+description: Assess or migrate Java applications and tests from jetcd 0.8.x (grpc-java) to the Vert.x gRPC client. Use for jetcd upgrade failures, removed client APIs, dependency conflicts, or changes in streaming and retry behavior.
 ---
 
 # Migrate a jetcd application
 
-## Establish the target
+For a review, report affected call sites, safe replacements and decisions that
+need application context. Leave files unchanged. For an implementation, make
+the supported changes and verify them in the consuming project.
 
-Identify the consuming modules, their resolved jetcd version and the target
-release or checkout. Use the consumer's build wrapper and version management.
-Check both production and test code, including factories, mocks and custom
-implementations. For an assessment, report affected call sites and proposed
-changes without editing them.
+## Establish the baseline
 
-In a jetcd checkout, consult the [upgrade guide](../../../docs/upgrade.md)
-and [examples](../../../README.md#quick-start). If using this skill separately,
-verify signatures against the target artifact or matching source. Distinguish
-grpc-java releases from early Vert.x snapshots. A version number alone may
-not identify the transport.
+- Find the resolved jetcd version in each affected module and identify the
+  requested target artifact or checkout. Check the actual signatures. Early
+  Vert.x snapshots can also carry a 0.8.x version. If you have the matching
+  jetcd checkout, consult its `docs/upgrade.md` for the full migration table.
+- Follow `io.etcd.jetcd` imports into client factories, dependency injection,
+  helpers, method references, mocks and integration tests. Identify whether
+  other libraries also use grpc-java, Netty or Vert.x.
+- When practical, compile the unchanged consumer first. Record existing
+  failures separately. Use the project's wrapper and version management.
 
 ## Align the build
 
-- Use Java 21 or later for compilation, tests and runtime. Recompile downstream
-  modules. The package names overlap and the old binaries are incompatible.
-- Keep `io.etcd:jetcd-core` and align other jetcd modules to the same target.
-  Check the resolved runtime graph for Vert.x 5 and Netty 4.2 conflicts.
-  Inspect framework BOMs before changing individual transitive versions.
-- Remove grpc-java dependencies only where jetcd was their sole consumer.
-  Declare Guava directly where the application imports it.
+Use Java 21 or later for compilation, tests and runtime. Keep
+`io.etcd:jetcd-core` and align the other jetcd modules, including `jetcd-test`,
+to the same target. Recompile dependent modules even when source still builds.
+Old and new APIs share package names but have incompatible JVM signatures.
+
+Check the runtime graph for Vert.x 5 and Netty 4.2 conflicts. Inspect framework
+BOMs before overriding individual transitive versions. Remove grpc-java only
+where jetcd was its sole consumer. Declare Guava directly where the application
+imports it. Avoid changing unrelated dependency versions.
 
 ## Update callers by type
 
-Use resolved symbols or inspect imports before editing. Generated protobuf
-builders still use `newBuilder()`, and response wrappers retain getters.
+Work from factories outward. Resolve the receiver type before replacing a
+method. For example, `GetOption.newBuilder()` becomes `GetOption.builder()`,
+while protobuf `RangeRequest.newBuilder()` stays unchanged.
 
-| Existing use | Migration |
+| Area | Migration |
 | --- | --- |
-| `Client.builder().endpoints(url)` | `Client.builder(url)` with a full URL. Pass URI collections directly. For SRV discovery use `Client.builder(ServiceResolvers.dnsSrv(name))`. |
-| `useVertx()`, `executorService(pool)` | Remove the transport switch. Move blocking continuations to an application executor, e.g. `thenApplyAsync(fn, pool)`. The application owns any supplied Vert.x instance. |
-| `listMember()`, `alarmDisarm(member)` | `listMembers()`, `disarmAlarm(member)` for a `NOSPACE` alarm. |
-| `lease.grant(ttl, n, unit)` | Convert the timeout to a `Duration` in the same unit. Keep the TTL in seconds. |
-| `GetOption.newBuilder().isPrefix(true)` | `GetOption.builder().withPrefix()` and pass the prefix as the operation key. Apply the same rule to delete and watch. Preserve explicit ranges. |
-| `option.getLimit()`, `event.getKeyValue()` | `option.limit()`, `event.keyValue()`. Keep `response.getKvs()` and `event.keyValue().getValue()`. Preserve the optional result of `getEndKey()`. |
-| `StreamObserver` for keepalive or snapshot | Use the matching jetcd listener or callbacks. Keep the returned handle until the stream is finished. Retain the handle from `Election.observe` too. |
+| Client | Change `Client.builder().endpoints(url)` to `Client.builder(url)`. For builders configured in stages, move endpoint selection to construction and retain the other settings. A bare `Client.builder()` is ambiguous. |
+| Discovery | Use full endpoint URLs or URI collections. Map `target(...)` according to its resolver. Use `Client.builder(ServiceResolvers.dnsSrv(name))` for SRV records. Round robin is the default. Review custom policies separately. |
+| Services | Replace `listMember()` with `listMembers()` and `alarmDisarm(member)` with `disarmAlarm(member)` for a `NOSPACE` alarm. |
+| Options | Use `builder()` on jetcd option types. For get, delete and watch, replace `isPrefix(flag)` with `withPrefix(flag)`. For `withPrefix(bytes)`, check that the operation key is the same prefix before switching to `withPrefix()`. Preserve explicit ranges. |
+| Accessors | Use record accessors such as `limit()`, `revision()`, `prevKV()`, `leaseId()` and `autoRetry()`. Keep `getEndKey()` when callers expect an `Optional`. The record's `endKey()` may be null. |
+| Events and responses | Use `event.eventType()`, `event.keyValue()` and `event.prevKV()`. Keep `event.keyValue().getValue()`, `response.getKvs()` and `grant.getID()`. Check `LeaderKey` and `AlarmMember` record accessors too. |
+| Timed grants | Change `lease.grant(60, 500, TimeUnit.MILLISECONDS)` to `lease.grant(60, Duration.ofMillis(500))`. Keep the TTL in seconds and preserve timeout units and precision. |
+| Streaming | Replace jetcd uses of `StreamObserver` with `Lease.Listener`, `Maintenance.Listener` or their callback overloads. Preserve error and completion callbacks. Keep the handles from keepalive, snapshot and `Election.observe` until the stream ends or the owner closes it. |
 
-## Preserve behavior
+Compile again after updating the factories and callers. Check custom
+implementations for new methods such as `Client.closeAsync()`,
+`Watch.watchAsync(...)` and `Watch.Watcher.closeAsync()`, and changed return types.
 
-- Configure TLS explicitly through `httpClientOptions` and `Ssl`. An HTTPS URL
-  alone is insufficient. Preserve hostname verification, CA trust and client
-  certificates. Use `SecureByteSequence` for builder credentials and keep them
-  open through client shutdown for token refresh.
-- Inspect interceptors, authority overrides, binary metadata and auth headers
-  individually. Fixed string headers exclude automatic token requests. Flag
-  any behavior without an equivalent instead of silently dropping it.
-- A timeout on `future.get` bounds the caller's wait. Use `kv.get(key, duration)`
-  or `kv.get(key, options, duration)` only when an RPC deadline is intended.
-  Preserve write retry settings. An ambiguous failure can follow a committed write.
-- Await `watchAsync` before a dependent write. Keep watches and leases alive
-  for their intended scope. Cancel abandoned lock or campaign futures. Review
-  failure handling for `EtcdException.getErrorCode()` and Vert.x
-  `InvalidStatusException.actualStatus()`.
+## Check behavior that compilation misses
 
-## Verify the migration
+Apply only the checks relevant to the consumer. When semantics are unclear,
+retain the affected behavior for review and continue independent changes.
 
-Compile application and test sources, then run the consumer's relevant tests.
-Inspect resolved dependencies with Maven `dependency:tree` or Gradle
-`dependencyInsight` on the module's `runtimeClasspath`. Exercise the changed
-paths against a disposable cluster, including authentication, watch readiness,
-cancellation and timeouts where used. With `EtcdClusterExtension`, read
-`clientEndpoints()` after the extension starts.
+- **TLS and credentials.** Configure TLS explicitly through `httpClientOptions`
+  and `io.etcd.jetcd.common.vertx.Ssl`. An HTTPS URL alone is insufficient.
+  Preserve CA trust, hostname verification and client certificates. Keep
+  builder credentials as `SecureByteSequence` through client shutdown for token
+  refresh. A factory returning a client must also arrange credential cleanup.
+  The Auth service's user and role operations still take `ByteSequence`.
+- **Metadata.** Use string headers for fixed text metadata. Automatic token
+  requests omit those headers. Flag interceptors, authority overrides, binary
+  metadata and auth-specific headers without a faithful replacement.
+- **Transport.** Remove `useVertx()`. Review `waitForReady`, `keepaliveTime`
+  and `keepaliveWithoutCalls`, which no longer affect the transport.
+  `leaseKeepAliveTimeout` replaces only the initial lease response timeout
+  part of the old `keepaliveTimeout`. It does not configure channel pings.
+- **Lifecycle.** Replace `executorService(pool)` with explicit asynchronous
+  continuations where needed. Keep blocking work off event loops. Close jetcd
+  before shutting down an application-owned Vert.x instance.
+- **Watches.** When a write depends on readiness, chain it from `watchAsync`
+  or await readiness on an application thread. Keep the watcher open through
+  event delivery. Recoverable errors can precede further events.
+- **Timeouts and retries.** Keep `future.get(n, unit)` for a caller wait limit.
+  Use `kv.get(key, duration)` or `kv.get(key, options, duration)` for an RPC
+  deadline. Preserve write retry settings. An ambiguous failure can follow a
+  committed write. Cancel abandoned lock or campaign futures. Review status
+  handling for `EtcdException.getErrorCode()` and `InvalidStatusException.actualStatus()`.
 
-Report verified changes, tests skipped and unresolved behavioral differences
-with file locations. If a target artifact is unavailable, state which checks
-remain unverified.
+## Verify the consumer
+
+Use the applicable commands in the affected module, adjusting paths for
+multi-module builds and the project's integration test tasks.
+
+```sh
+./mvnw dependency:tree '-Dincludes=io.etcd:*,io.vertx:*,io.netty:*,io.grpc:*'
+./mvnw verify
+```
+
+```sh
+./gradlew dependencies --configuration runtimeClasspath
+./gradlew check
+```
+
+Exercise changed paths against a disposable cluster. For example, verify that
+a prefix watch receives a write after readiness, an attached lease renews and
+the registration closes. With `EtcdClusterExtension`, read `clientEndpoints()`
+after startup. Test authentication, TLS and reconnects where used.
+
+Report what changed, what passed, what remains unverified and any unresolved
+decisions with file locations. If the target cannot be resolved, identify the
+missing artifact or repository without substituting a different release.
