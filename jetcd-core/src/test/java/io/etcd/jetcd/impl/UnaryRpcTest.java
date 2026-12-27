@@ -55,20 +55,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 /**
- * Unit tests for AbstractClient retry logic and error handling.
+ * Unit tests for UnaryRpc retry logic and error handling.
  */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
-class AbstractClientTest {
+class UnaryRpcTest {
 
     private Vertx vertx;
     private GrpcService grpcService;
-    private TestClient testClient;
+    private UnaryRpc unary;
 
     @BeforeEach
     void setUp() {
         vertx = Vertx.vertx();
         grpcService = createGrpcService();
-        testClient = new TestClient(grpcService);
+        unary = new UnaryRpc(grpcService);
     }
 
     @AfterEach
@@ -121,7 +121,7 @@ class AbstractClientTest {
 
     @Test
     void testRetryPolicyCreationWithMaxRetries() {
-        RetryPolicy<String> policy = testClient.testCreateRetryPolicy(true);
+        RetryPolicy<String> policy = unary.createRetryPolicy(true);
 
         assertThat(policy).isNotNull();
         assertThat(policy.getConfig().getMaxRetries()).isEqualTo(3);
@@ -129,7 +129,7 @@ class AbstractClientTest {
 
     @Test
     void testRetryPolicyCreationWithBackoff() {
-        RetryPolicy<String> policy = testClient.testCreateRetryPolicy(true);
+        RetryPolicy<String> policy = unary.createRetryPolicy(true);
 
         assertThat(policy).isNotNull();
         assertThat(policy.getConfig().getDelay()).isEqualTo(Duration.ofMillis(50));
@@ -146,9 +146,9 @@ class AbstractClientTest {
             .vertx(vertx);
 
         GrpcService serviceWithMaxDuration = new GrpcService(builder);
-        TestClient clientWithMaxDuration = new TestClient(serviceWithMaxDuration);
+        UnaryRpc clientWithMaxDuration = new UnaryRpc(serviceWithMaxDuration);
 
-        RetryPolicy<String> policy = clientWithMaxDuration.testCreateRetryPolicy(true);
+        RetryPolicy<String> policy = clientWithMaxDuration.createRetryPolicy(true);
 
         assertThat(policy).isNotNull();
         assertThat(policy.getConfig().getMaxDuration()).isEqualTo(Duration.ofSeconds(5));
@@ -160,7 +160,7 @@ class AbstractClientTest {
     void testSuccessfulOperationWithoutRetry() throws Exception {
         Supplier<Future<String>> supplier = () -> createSuccessfulFuture("success");
 
-        CompletableFuture<String> result = testClient.testExecute(supplier, s -> s, true);
+        CompletableFuture<String> result = unary.execute(supplier, s -> s, true);
 
         assertThat(result).succeedsWithin(5, TimeUnit.SECONDS).isEqualTo("success");
     }
@@ -169,7 +169,7 @@ class AbstractClientTest {
     void testOperationSucceedsAfterRetries() throws Exception {
         Supplier<Future<String>> supplier = createRetryingSupplier(2, "success", GrpcStatus.UNAVAILABLE);
 
-        CompletableFuture<String> result = testClient.testExecute(supplier, s -> s, true);
+        CompletableFuture<String> result = unary.execute(supplier, s -> s, true);
 
         assertThat(result).succeedsWithin(5, TimeUnit.SECONDS).isEqualTo("success");
     }
@@ -178,7 +178,7 @@ class AbstractClientTest {
     void testOperationFailsAfterMaxRetries() {
         Supplier<Future<String>> supplier = () -> createFailedFuture(GrpcStatus.UNAVAILABLE);
 
-        CompletableFuture<String> result = testClient.testExecute(supplier, s -> s, true);
+        CompletableFuture<String> result = unary.execute(supplier, s -> s, true);
 
         assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
             .hasCauseInstanceOf(InvalidStatusException.class);
@@ -189,7 +189,7 @@ class AbstractClientTest {
         var operation = new CompletableFuture<CompletableFuture<?>>();
         var cancelled = new CompletableFuture<Boolean>();
         var attempts = new AtomicInteger();
-        var client = new AbstractClient(grpcService) {
+        var client = new UnaryRpc(grpcService) {
             @Override
             protected <S> RetryPolicy<S> createRetryPolicy(boolean retryTransportFailures) {
                 return RetryPolicy.<S> builder()
@@ -203,8 +203,8 @@ class AbstractClientTest {
         var result = new Acquisition(client).execute(() -> {
             attempts.incrementAndGet();
             return Future.fromCompletionStage(operation).compose(ignored -> createFailedFuture(GrpcStatus.UNAVAILABLE));
-        }, io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), Function.identity(), Function.identity(),
-            ignored -> CompletableFuture.completedFuture(null), AbstractClientTest::noCleanup);
+        }, io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), Function.identity(),
+            ignored -> CompletableFuture.completedFuture(null), UnaryRpcTest::noCleanup);
 
         operation.complete(result);
         assertThat(cancelled.get(5, TimeUnit.SECONDS)).isTrue();
@@ -230,16 +230,16 @@ class AbstractClientTest {
             .bind(SocketAddress.inetSocketAddress(server.actualPort(), EtcdConstants.LOCALHOST));
         var pending = new CompletableFuture<CompletableFuture<?>>();
         var released = new CompletableFuture<ByteString>();
-        var result = new Acquisition(testClient).execute(
+        var result = new Acquisition(unary).execute(
             () -> Future.fromCompletionStage(pending)
-                .compose(ignored -> delegate.request(lock).map(rpc -> new AuthenticatedRequest<>(rpc, null))),
+                .compose(ignored -> delegate.request(lock).map(request -> new AuthenticatedRequest<>(request, null))),
             io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), reply -> {
                 pending.join().cancel(false);
                 return reply.getKey();
-            }, Function.identity(), value -> {
+            }, value -> {
                 released.complete(value);
                 return CompletableFuture.completedFuture(null);
-            }, AbstractClientTest::noCleanup);
+            }, UnaryRpcTest::noCleanup);
         pending.complete(result);
         assertThat(released.get(5, TimeUnit.SECONDS)).isEqualTo(key);
         assertThat(result).isCancelled();
@@ -254,7 +254,7 @@ class AbstractClientTest {
         var requestCancelled = new CompletableFuture<Boolean>();
         var delegate = GrpcClient.client(vertx)
             .bind(SocketAddress.inetSocketAddress(server.actualPort(), EtcdConstants.LOCALHOST));
-        var result = new Acquisition(testClient).execute(
+        var result = new Acquisition(unary).execute(
             () -> delegate.request(io.etcd.jetcd.api.lock.LockGrpcClient.Lock).compose(rpc -> {
                 var context = Vertx.currentContext();
                 requestCreated.complete(null);
@@ -262,8 +262,8 @@ class AbstractClientTest {
                     context.runOnContext(next -> requestCancelled.complete(rpc.isCancelled()));
                     return new AuthenticatedRequest<>(rpc, null);
                 });
-            }), io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), Function.identity(), Function.identity(),
-            ignored -> CompletableFuture.completedFuture(null), AbstractClientTest::noCleanup);
+            }), io.etcd.jetcd.api.lock.LockRequest.getDefaultInstance(), Function.identity(),
+            ignored -> CompletableFuture.completedFuture(null), UnaryRpcTest::noCleanup);
 
         try {
             requestCreated.get(5, TimeUnit.SECONDS);
@@ -279,12 +279,12 @@ class AbstractClientTest {
         Supplier<Future<String>> retryableSupplier = () -> createFailedFuture(GrpcStatus.UNAVAILABLE);
         Supplier<Future<String>> nonRetryableSupplier = () -> createFailedFuture(GrpcStatus.NOT_FOUND);
 
-        CompletableFuture<String> retryableResult = testClient.testExecute(
+        CompletableFuture<String> retryableResult = unary.execute(
             retryableSupplier,
             s -> s,
             true);
 
-        CompletableFuture<String> nonRetryableResult = testClient.testExecute(
+        CompletableFuture<String> nonRetryableResult = unary.execute(
             nonRetryableSupplier,
             s -> s,
             true);
@@ -300,7 +300,7 @@ class AbstractClientTest {
     void testSafeVsUnsafeRedoOperations() throws Exception {
         Supplier<Future<String>> supplier = createRetryingSupplier(1, "success", GrpcStatus.UNAVAILABLE);
 
-        CompletableFuture<String> safeResult = testClient.testExecute(
+        CompletableFuture<String> safeResult = unary.execute(
             supplier,
             s -> s,
             true);
@@ -309,7 +309,7 @@ class AbstractClientTest {
 
         Supplier<Future<String>> unsafeSupplier = () -> createFailedFuture(GrpcStatus.UNAVAILABLE);
 
-        CompletableFuture<String> unsafeResult = testClient.testExecute(
+        CompletableFuture<String> unsafeResult = unary.execute(
             unsafeSupplier,
             s -> s,
             false);
@@ -322,7 +322,7 @@ class AbstractClientTest {
     void testUnrecognizedFailureDoesNotTriggerRetry() {
         var attempts = new AtomicInteger();
         var failure = new IllegalStateException("request outcome is unknown");
-        var result = testClient.testExecute(() -> {
+        var result = unary.execute(() -> {
             attempts.incrementAndGet();
             return Future.failedFuture(failure);
         }, Function.identity(), false);
@@ -333,7 +333,7 @@ class AbstractClientTest {
 
     @Test
     void completableTransformsSuccessfulResults() {
-        var result = testClient.completable(createSuccessfulFuture("test"), String::length);
+        var result = UnaryRpc.completable(createSuccessfulFuture("test"), String::length);
 
         assertThat(result).succeedsWithin(1, TimeUnit.SECONDS).isEqualTo(4);
     }
@@ -342,7 +342,7 @@ class AbstractClientTest {
     void completableConvertsSourceFailures() {
         Future<String> future = createFailedFuture(GrpcStatus.INTERNAL);
 
-        var result = testClient.completable(future, String::length);
+        var result = UnaryRpc.completable(future, String::length);
 
         assertThatThrownBy(result::join).hasCauseInstanceOf(EtcdException.class);
     }
@@ -351,31 +351,10 @@ class AbstractClientTest {
     void completablePreservesMapperFailures() {
         var failure = new IllegalArgumentException("invalid response");
 
-        var result = testClient.completable(createSuccessfulFuture("test"), value -> {
+        var result = UnaryRpc.completable(createSuccessfulFuture("test"), value -> {
             throw failure;
         });
 
         assertThatThrownBy(result::join).hasCause(failure);
-    }
-
-    /**
-     * Test client that exposes protected methods for testing.
-     */
-    private static class TestClient extends AbstractClient {
-        TestClient(GrpcService grpcService) {
-            super(grpcService);
-        }
-
-        <S> RetryPolicy<S> testCreateRetryPolicy(boolean retryTransportFailures) {
-            return super.createRetryPolicy(retryTransportFailures);
-        }
-
-        <S, T> CompletableFuture<T> testExecute(
-            Supplier<Future<S>> supplier,
-            Function<S, T> resultConvert,
-            boolean retryTransportFailures) {
-
-            return execute(supplier, resultConvert, retryTransportFailures);
-        }
     }
 }

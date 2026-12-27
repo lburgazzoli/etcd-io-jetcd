@@ -34,15 +34,16 @@ import static io.etcd.jetcd.common.exception.EtcdExceptionFactory.newClosedWatch
 /**
  * Watch implementation where each watcher manages its own dedicated gRPC stream.
  */
-final class WatchClient extends AbstractClient implements Watch {
+final class WatchClient implements Watch {
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(15);
 
     private volatile CompletableFuture<Void> closing;
+    private final GrpcService grpc;
     private final List<WatchConnection> watchers;
     private final ByteSequence namespace;
 
     WatchClient(GrpcService grpcService) {
-        super(grpcService);
+        this.grpc = grpcService;
         this.watchers = new CopyOnWriteArrayList<>();
         this.namespace = grpcService.getNamespace();
     }
@@ -75,7 +76,7 @@ final class WatchClient extends AbstractClient implements Watch {
             namespace,
             option,
             listener,
-            grpc(),
+            grpc,
             watchers::remove);
 
         watchers.add(watcher);

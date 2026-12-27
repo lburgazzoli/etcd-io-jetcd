@@ -48,19 +48,26 @@ import dev.failsafe.FailsafeExecutor;
 import dev.failsafe.RetryPolicy;
 import dev.failsafe.RetryPolicyBuilder;
 
-/**
- * Base class for service implementations providing common utilities.
- * Handles Future to CompletableFuture conversion and retry execution with Failsafe.
- */
-abstract class AbstractClient {
+/** Executes authenticated unary calls and maps transport failures at the service boundary. */
+class UnaryRpc {
     private final GrpcService grpcService;
+    private final Function<Throwable, Throwable> exceptionConvert;
 
-    protected AbstractClient(GrpcService grpcService) {
-        this.grpcService = grpcService;
+    UnaryRpc(GrpcService grpcService) {
+        this(grpcService, UnaryRpc::originalFailure);
     }
 
-    protected GrpcService grpc() {
-        return this.grpcService;
+    UnaryRpc(GrpcService grpcService, Function<Throwable, Throwable> exceptionConvert) {
+        this.grpcService = grpcService;
+        this.exceptionConvert = exceptionConvert;
+    }
+
+    boolean requiresAuth() {
+        return grpcService.auth().requiresAuth();
+    }
+
+    Throwable failure(Throwable error) {
+        return exceptionConvert.apply(unwrapCompletion(error));
     }
 
     /**
@@ -69,7 +76,7 @@ abstract class AbstractClient {
      * @param  retryTransportFailures whether this operation can be repeated after a transport failure
      * @return                        configured retry policy
      */
-    protected <S> RetryPolicy<S> createRetryPolicy(boolean retryTransportFailures) {
+    <S> RetryPolicy<S> createRetryPolicy(boolean retryTransportFailures) {
         RetryPolicyBuilder<S> policy = RetryPolicy.<S> builder()
             .handleIf(error -> (error instanceof GrpcResponseException failure && failure.rejectedBeforeExecution)
                 || (retryTransportFailures && isTransportFailure(originalFailure(error))))
@@ -105,57 +112,35 @@ abstract class AbstractClient {
      * @param  resultConvert the result converter
      * @return               a {@link CompletableFuture} wrapping the given {@link Future}
      */
-    protected <S, T> CompletableFuture<T> completable(Future<S> sourceFuture, Function<S, T> resultConvert) {
-        return completable(sourceFuture.compose(
+    static <S, T> CompletableFuture<T> completable(Future<S> sourceFuture, Function<S, T> resultConvert) {
+        return sourceFuture.compose(
             result -> Future.succeededFuture(resultConvert.apply(result)),
-            error -> Future.failedFuture(EtcdExceptionFactory.toEtcdException(error))));
+            error -> Future.<T> failedFuture(EtcdExceptionFactory.toEtcdException(error)))
+            .toCompletionStage().toCompletableFuture();
     }
 
-    protected <S> CompletableFuture<S> completable(Future<S> sourceFuture) {
-        return sourceFuture.toCompletionStage().toCompletableFuture();
-    }
-
-    protected <Req, Resp, T> CompletableFuture<T> execute(
+    <Req, Resp, T> CompletableFuture<T> execute(
         ServiceMethod<Resp, Req> method,
         Req message,
         Function<Resp, T> resultConvert,
         boolean retryTransportFailures) {
-
-        return execute(method, message, resultConvert, retryTransportFailures, AbstractClient::originalFailure);
-    }
-
-    protected <Req, Resp, T> CompletableFuture<T> execute(
-        ServiceMethod<Resp, Req> method,
-        Req message,
-        Function<Resp, T> resultConvert,
-        boolean retryTransportFailures,
-        Function<Throwable, Throwable> exceptionConvert) {
 
         return execute(() -> grpcService.auth().request(method).compose(rpc -> send(rpc, message)), resultConvert,
-            retryTransportFailures, exceptionConvert);
+            retryTransportFailures);
     }
 
-    protected <S, T> CompletableFuture<T> execute(
+    <S, T> CompletableFuture<T> execute(
         Supplier<Future<S>> supplier,
         Function<S, T> resultConvert,
         boolean retryTransportFailures) {
-
-        return execute(supplier, resultConvert, retryTransportFailures, AbstractClient::originalFailure);
-    }
-
-    private <S, T> CompletableFuture<T> execute(
-        Supplier<Future<S>> supplier,
-        Function<S, T> resultConvert,
-        boolean retryTransportFailures,
-        Function<Throwable, Throwable> exceptionConvert) {
 
         return this.<S> retryExecutor(retryTransportFailures)
             .getStageAsync(() -> supplier.get().toCompletionStage())
             .thenApply(resultConvert)
-            .exceptionallyCompose(error -> CompletableFuture.failedFuture(exceptionConvert.apply(unwrapCompletion(error))));
+            .exceptionallyCompose(error -> CompletableFuture.failedFuture(failure(error)));
     }
 
-    protected <Req, Resp, T> CompletableFuture<T> executeWithDeadline(
+    <Req, Resp, T> CompletableFuture<T> executeWithDeadline(
         ServiceMethod<Resp, Req> method,
         Req request,
         Function<Resp, T> resultConvert,
@@ -256,7 +241,7 @@ abstract class AbstractClient {
             .with(Failsafe.vertxScheduler(grpcService.vertx()));
     }
 
-    protected static <Req, Resp> Future<Resp> send(AuthenticatedRequest<Req, Resp> authenticated, Req message) {
+    static <Req, Resp> Future<Resp> send(AuthenticatedRequest<Req, Resp> authenticated, Req message) {
         var rpc = authenticated.request();
         return rpc.format(WireFormat.PROTOBUF).end(message)
             .compose(ignored -> rpc.response())
@@ -283,11 +268,11 @@ abstract class AbstractClient {
             }));
     }
 
-    protected static Throwable originalFailure(Throwable error) {
+    static Throwable originalFailure(Throwable error) {
         return error instanceof GrpcResponseException ? error.getCause() : error;
     }
 
-    static Throwable unwrapCompletion(Throwable error) {
+    private static Throwable unwrapCompletion(Throwable error) {
         while (error instanceof CompletionException && error.getCause() != null) {
             error = error.getCause();
         }
@@ -295,7 +280,7 @@ abstract class AbstractClient {
     }
 
     /** Retains the response details while the retry policy evaluates the failure. */
-    protected static final class GrpcResponseException extends RuntimeException {
+    static final class GrpcResponseException extends RuntimeException {
         /** The status reported by the server. */
         private final GrpcStatus status;
         /** Whether the request was rejected before execution. */

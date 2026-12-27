@@ -30,9 +30,9 @@ import io.vertx.core.Future;
 /** Handles cancellation and late grants for queued locks and election campaigns. */
 final class Acquisition {
     private static final Logger LOG = LoggerFactory.getLogger(Acquisition.class);
-    private final AbstractClient rpc;
+    private final UnaryRpc rpc;
 
-    Acquisition(AbstractClient rpc) {
+    Acquisition(UnaryRpc rpc) {
         this.rpc = rpc;
     }
 
@@ -40,7 +40,6 @@ final class Acquisition {
         Supplier<Future<AuthenticatedRequest<Req, Resp>>> requestSupplier,
         Req request,
         Function<Resp, T> resultConvert,
-        Function<Throwable, Throwable> exceptionConvert,
         Function<T, CompletableFuture<?>> releaseGrant,
         Runnable removeWaiter) {
 
@@ -49,8 +48,8 @@ final class Acquisition {
         // An ambiguous transport failure may have already granted ownership.
         var execution = rpc.<Void> retryExecutor(false)
             .getStageAsync(attempt -> rpc.prepareRequest(requestSupplier, result, attempt).compose(authenticated -> {
-                var reply = AbstractClient.send(authenticated, request);
-                if (rpc.grpc().auth().requiresAuth()) {
+                var reply = UnaryRpc.send(authenticated, request);
+                if (rpc.requiresAuth()) {
                     reply.onFailure(error -> {
                         if (attempt.isCancelled()) {
                             removeWaiter.run();
@@ -76,7 +75,7 @@ final class Acquisition {
         });
         var unusedCompletion = execution.whenComplete((ignored, error) -> {
             if (error != null && !result.isDone()) {
-                result.completeExceptionally(exceptionConvert.apply(AbstractClient.unwrapCompletion(error)));
+                result.completeExceptionally(rpc.failure(error));
             }
         });
         return result;

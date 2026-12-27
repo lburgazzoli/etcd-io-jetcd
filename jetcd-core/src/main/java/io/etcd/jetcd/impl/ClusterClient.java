@@ -32,13 +32,11 @@ import io.etcd.jetcd.grpc.GrpcService;
 /**
  * Implementation of cluster client.
  */
-final class ClusterClient extends AbstractClient implements Cluster {
+final class ClusterClient implements Cluster {
 
     private final io.etcd.jetcd.api.ClusterGrpcClient client;
 
     ClusterClient(GrpcService grpcService) {
-        super(grpcService);
-
         this.client = io.etcd.jetcd.api.ClusterGrpcClient.create(
             grpcService.getAuthenticatedGrpcClient(),
             grpcService.getServiceResolver().getTarget());
@@ -46,7 +44,7 @@ final class ClusterClient extends AbstractClient implements Cluster {
 
     @Override
     public CompletableFuture<MemberListResponse> listMembers() {
-        return completable(
+        return UnaryRpc.completable(
             client.memberList(io.etcd.jetcd.api.MemberListRequest.getDefaultInstance()),
             MemberListResponse::new);
     }
@@ -58,7 +56,7 @@ final class ClusterClient extends AbstractClient implements Cluster {
             .setIsLearner(isLearner)
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.memberAdd(memberAddRequest),
             MemberAddResponse::new);
     }
@@ -69,7 +67,7 @@ final class ClusterClient extends AbstractClient implements Cluster {
             .setID(memberID)
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.memberRemove(memberRemoveRequest),
             MemberRemoveResponse::new);
     }
@@ -81,7 +79,7 @@ final class ClusterClient extends AbstractClient implements Cluster {
             .setID(memberID)
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.memberUpdate(memberUpdateRequest),
             MemberUpdateResponse::new);
     }
@@ -92,7 +90,7 @@ final class ClusterClient extends AbstractClient implements Cluster {
             .setID(memberID)
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.memberPromote(memberPromoteRequest),
             MemberPromoteResponse::new);
     }

@@ -36,11 +36,14 @@ import com.google.protobuf.ByteString;
 
 import static java.util.Objects.requireNonNull;
 
-final class LockClient extends AbstractClient implements Lock {
+final class LockClient implements Lock {
+    private final GrpcService grpc;
+    private final UnaryRpc rpc;
     private final ByteSequence namespace;
 
     LockClient(GrpcService grpcService) {
-        super(grpcService);
+        this.grpc = grpcService;
+        this.rpc = new UnaryRpc(grpcService);
 
         this.namespace = grpcService.getNamespace();
     }
@@ -54,13 +57,12 @@ final class LockClient extends AbstractClient implements Lock {
             .setLease(leaseId)
             .build();
 
-        return new Acquisition(this).execute(
-            () -> grpc().auth().request(io.etcd.jetcd.api.lock.LockGrpcClient.Lock),
+        return new Acquisition(rpc).execute(
+            () -> grpc.auth().request(io.etcd.jetcd.api.lock.LockGrpcClient.Lock),
             request,
             response -> new LockResponse(response, namespace),
-            AbstractClient::originalFailure,
             response -> unlock(response.getKey()),
-            () -> WaiterCleanup.cancel(grpc(), name, leaseId, ByteSequence.EMPTY));
+            () -> WaiterCleanup.cancel(grpc, name, leaseId, ByteSequence.EMPTY));
     }
 
     @Override
@@ -88,16 +90,16 @@ final class LockClient extends AbstractClient implements Lock {
 
         // Abandon unsent work, but keep a dispatched transaction observable even after cancellation.
         var result = new CompletableFuture<LockResponse>();
-        var attempt = execute(() -> {
+        var attempt = rpc.execute(() -> {
             if (result.isDone()) {
                 return Future.failedFuture(new CancellationException());
             }
-            return grpc().auth().request(io.etcd.jetcd.api.KVGrpcClient.Txn).compose(auth -> {
+            return grpc.auth().request(io.etcd.jetcd.api.KVGrpcClient.Txn).compose(auth -> {
                 if (result.isDone()) {
                     auth.request().cancel();
                     return Future.failedFuture(new CancellationException());
                 }
-                return send(auth, txn);
+                return UnaryRpc.send(auth, txn);
             });
         }, response -> {
             if (!response.getSucceeded()) {
@@ -126,7 +128,7 @@ final class LockClient extends AbstractClient implements Lock {
 
     private CompletableFuture<?> deleteUnchangedGrant(LockResponse lock) {
         // A later acquisition on the same lease reuses the key but has a different revision.
-        return new KVClient(grpc()).txn()
+        return new KVClient(grpc).txn()
             .If(new Cmp(lock.getKey(), Cmp.Op.EQUAL, CmpTarget.modRevision(lock.getHeader().getRevision())))
             .Then(Op.delete(lock.getKey())).commit();
     }
@@ -139,7 +141,7 @@ final class LockClient extends AbstractClient implements Lock {
             .setKey(Util.prefixNamespace(lockKey, namespace))
             .build();
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.lock.LockGrpcClient.Unlock,
             request,
             UnlockResponse::new,

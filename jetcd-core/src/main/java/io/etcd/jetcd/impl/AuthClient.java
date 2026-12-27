@@ -45,13 +45,11 @@ import static java.util.Objects.requireNonNull;
 /**
  * Implementation of etcd auth client.
  */
-final class AuthClient extends AbstractClient implements Auth {
+final class AuthClient implements Auth {
 
     private final io.etcd.jetcd.api.AuthGrpcClient client;
 
     AuthClient(GrpcService grpcService) {
-        super(grpcService);
-
         this.client = io.etcd.jetcd.api.AuthGrpcClient.create(
             grpcService.getAuthenticatedGrpcClient(),
             grpcService.getServiceResolver().getTarget());
@@ -60,7 +58,7 @@ final class AuthClient extends AbstractClient implements Auth {
     @Override
     public CompletableFuture<AuthEnableResponse> authEnable() {
         io.etcd.jetcd.api.AuthEnableRequest enableRequest = io.etcd.jetcd.api.AuthEnableRequest.getDefaultInstance();
-        return completable(
+        return UnaryRpc.completable(
             client.authEnable(enableRequest),
             AuthEnableResponse::new);
     }
@@ -68,7 +66,7 @@ final class AuthClient extends AbstractClient implements Auth {
     @Override
     public CompletableFuture<AuthDisableResponse> authDisable() {
         io.etcd.jetcd.api.AuthDisableRequest disableRequest = io.etcd.jetcd.api.AuthDisableRequest.getDefaultInstance();
-        return completable(
+        return UnaryRpc.completable(
             client.authDisable(disableRequest),
             AuthDisableResponse::new);
     }
@@ -83,7 +81,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setPasswordBytes(ByteString.copyFrom(password.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userAdd(addRequest),
             AuthUserAddResponse::new);
     }
@@ -96,7 +94,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setNameBytes(ByteString.copyFrom(user.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userDelete(deleteRequest),
             AuthUserDeleteResponse::new);
     }
@@ -112,7 +110,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setPasswordBytes(ByteString.copyFrom(password.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userChangePassword(changePasswordRequest),
             AuthUserChangePasswordResponse::new);
     }
@@ -125,7 +123,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setNameBytes(ByteString.copyFrom(user.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userGet(userGetRequest),
             AuthUserGetResponse::new);
     }
@@ -134,7 +132,7 @@ final class AuthClient extends AbstractClient implements Auth {
     public CompletableFuture<AuthUserListResponse> userList() {
         io.etcd.jetcd.api.AuthUserListRequest userListRequest = io.etcd.jetcd.api.AuthUserListRequest.getDefaultInstance();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userList(userListRequest),
             AuthUserListResponse::new);
     }
@@ -150,7 +148,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setRoleBytes(ByteString.copyFrom(role.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userGrantRole(userGrantRoleRequest),
             AuthUserGrantRoleResponse::new);
     }
@@ -166,7 +164,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setRoleBytes(ByteString.copyFrom(role.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.userRevokeRole(userRevokeRoleRequest),
             AuthUserRevokeRoleResponse::new);
     }
@@ -179,7 +177,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setNameBytes(ByteString.copyFrom(user.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.roleAdd(roleAddRequest),
             AuthRoleAddResponse::new);
     }
@@ -211,7 +209,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setPerm(perm)
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.roleGrantPermission(roleGrantPermissionRequest),
             AuthRoleGrantPermissionResponse::new);
     }
@@ -224,7 +222,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setRoleBytes(ByteString.copyFrom(role.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.roleGet(roleGetRequest),
             AuthRoleGetResponse::new);
     }
@@ -233,7 +231,7 @@ final class AuthClient extends AbstractClient implements Auth {
     public CompletableFuture<AuthRoleListResponse> roleList() {
         io.etcd.jetcd.api.AuthRoleListRequest roleListRequest = io.etcd.jetcd.api.AuthRoleListRequest.getDefaultInstance();
 
-        return completable(
+        return UnaryRpc.completable(
             client.roleList(roleListRequest),
             AuthRoleListResponse::new);
     }
@@ -252,7 +250,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setRangeEnd(ByteString.copyFrom(rangeEnd.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.roleRevokePermission(roleRevokePermissionRequest),
             AuthRoleRevokePermissionResponse::new);
     }
@@ -264,7 +262,7 @@ final class AuthClient extends AbstractClient implements Auth {
             .setRoleBytes(ByteString.copyFrom(role.getBytes()))
             .build();
 
-        return completable(
+        return UnaryRpc.completable(
             client.roleDelete(roleDeleteRequest),
             AuthRoleDeleteResponse::new);
     }

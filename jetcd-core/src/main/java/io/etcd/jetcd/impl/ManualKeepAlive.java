@@ -88,7 +88,7 @@ final class ManualKeepAlive {
             if (error == null) {
                 result.complete(response);
             } else {
-                result.completeExceptionally(AbstractClient.originalFailure(error));
+                result.completeExceptionally(UnaryRpc.originalFailure(error));
             }
         });
         return result;
@@ -132,7 +132,7 @@ final class ManualKeepAlive {
                                 if (status != null && status != GrpcStatus.OK) {
                                     var message = response.statusMessage();
                                     boolean rejected = Errors.isRefreshableAuthError(status, message) && auth.invalidateToken();
-                                    fail(new AbstractClient.GrpcResponseException(
+                                    fail(new UnaryRpc.GrpcResponseException(
                                         new InvalidStatusException(GrpcStatus.OK, status), message, rejected));
                                 } else {
                                     fail(newEtcdException(ErrorCode.UNAVAILABLE, "keep alive stream ended without a response"));

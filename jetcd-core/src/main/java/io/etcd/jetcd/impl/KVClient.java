@@ -41,11 +41,12 @@ import static java.util.Objects.requireNonNull;
 /**
  * Implementation of etcd kv client.
  */
-final class KVClient extends AbstractClient implements KV {
+final class KVClient implements KV {
+    private final UnaryRpc rpc;
     private final ByteSequence namespace;
 
     KVClient(GrpcService grpcService) {
-        super(grpcService);
+        this.rpc = new UnaryRpc(grpcService);
 
         this.namespace = grpcService.getNamespace();
     }
@@ -55,7 +56,7 @@ final class KVClient extends AbstractClient implements KV {
         requireNonNull(key, "key should not be null");
         requireNonNull(value, "value should not be null");
         requireNonNull(option, "option should not be null");
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.KVGrpcClient.Put,
             Requests.mapPutRequest(key, value, option, namespace),
             response -> new PutResponse(response, namespace),
@@ -64,13 +65,13 @@ final class KVClient extends AbstractClient implements KV {
 
     @Override
     public CompletableFuture<GetResponse> get(ByteSequence key, GetOption option) {
-        return execute(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
+        return rpc.execute(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
             response -> new GetResponse(response, namespace), true);
     }
 
     @Override
     public CompletableFuture<GetResponse> get(ByteSequence key, GetOption option, Duration timeout) {
-        return executeWithDeadline(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
+        return rpc.executeWithDeadline(io.etcd.jetcd.api.KVGrpcClient.Range, rangeRequest(key, option),
             response -> new GetResponse(response, namespace), true, timeout);
     }
 
@@ -85,7 +86,7 @@ final class KVClient extends AbstractClient implements KV {
         requireNonNull(key, "key should not be null");
         requireNonNull(option, "option should not be null");
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.KVGrpcClient.DeleteRange,
             Requests.mapDeleteRequest(key, option, namespace),
             response -> new DeleteResponse(response, namespace),
@@ -100,7 +101,7 @@ final class KVClient extends AbstractClient implements KV {
             .setRevision(rev).setPhysical(option.physical())
             .build();
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.KVGrpcClient.Compact,
             request,
             CompactResponse::new,
@@ -110,7 +111,7 @@ final class KVClient extends AbstractClient implements KV {
     @Override
     public Txn txn(TxnOption option) {
         return TxnImpl.newTxn(
-            request -> execute(
+            request -> rpc.execute(
                 io.etcd.jetcd.api.KVGrpcClient.Txn,
                 request,
                 response -> new TxnResponse(response, namespace),

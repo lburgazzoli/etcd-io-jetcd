@@ -52,29 +52,32 @@ import static java.util.Objects.requireNonNull;
 /**
  * Implementation of lease client.
  */
-final class LeaseClient extends AbstractClient implements Lease {
+final class LeaseClient implements Lease {
 
     private static final Logger LOG = LoggerFactory.getLogger(LeaseClient.class);
     private static final int DEFAULT_FIRST_KEEPALIVE_TIMEOUT_MS = 5000;
     private static final long LISTENER_CLOSE_TIMEOUT_SECONDS = 10;
 
+    private final GrpcService grpc;
+    private final UnaryRpc rpc;
     private final io.etcd.jetcd.api.LeaseGrpcClient client;
     private final KeepAlive keepAlive;
     private final ManualKeepAlive manual;
 
     LeaseClient(GrpcService grpcService) {
-        super(grpcService);
+        this.grpc = grpcService;
+        this.rpc = new UnaryRpc(grpcService);
 
         this.client = io.etcd.jetcd.api.LeaseGrpcClient.create(
             grpcService.getAuthenticatedGrpcClient(),
             grpcService.getServiceResolver().getTarget());
         this.keepAlive = new KeepAlive();
-        this.manual = new ManualKeepAlive(grpcService, createRetryPolicy(true));
+        this.manual = new ManualKeepAlive(grpcService, rpc.createRetryPolicy(true));
     }
 
     @Override
     public CompletableFuture<LeaseGrantResponse> grant(long ttl) {
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseGrant,
             grantRequest(ttl),
             LeaseGrantResponse::new,
@@ -83,7 +86,7 @@ final class LeaseClient extends AbstractClient implements Lease {
 
     @Override
     public CompletableFuture<LeaseGrantResponse> grant(long ttl, Duration timeout) {
-        return executeWithDeadline(
+        return rpc.executeWithDeadline(
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseGrant,
             grantRequest(ttl),
             LeaseGrantResponse::new,
@@ -97,7 +100,7 @@ final class LeaseClient extends AbstractClient implements Lease {
 
     @Override
     public CompletableFuture<LeaseRevokeResponse> revoke(long leaseId) {
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseRevoke,
             io.etcd.jetcd.api.LeaseRevokeRequest.newBuilder()
                 .setID(leaseId)
@@ -115,7 +118,7 @@ final class LeaseClient extends AbstractClient implements Lease {
             .setKeys(option.attachedKeys())
             .build();
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.LeaseGrpcClient.LeaseTimeToLive,
             leaseTimeToLiveRequest,
             LeaseTimeToLiveResponse::new,
@@ -173,7 +176,7 @@ final class LeaseClient extends AbstractClient implements Lease {
             if (closed) {
                 throw newClosedLeaseClientException();
             }
-            var registration = new LeaseKeepAliveListener(grpc().vertx(), requireNonNull(listener, "listener"));
+            var registration = new LeaseKeepAliveListener(grpc.vertx(), requireNonNull(listener, "listener"));
             observers.computeIfAbsent(leaseId, KeepAliveObserver::new).listeners.add(registration);
             if (activeStream == null && restartTimer == null) {
                 startOnEventLoop();
@@ -190,7 +193,7 @@ final class LeaseClient extends AbstractClient implements Lease {
         }
 
         private void startOnEventLoop() {
-            var vertx = grpc().vertx();
+            var vertx = grpc.vertx();
             Context context = vertx.getOrCreateContext();
             if (context.isEventLoopContext()) {
                 context.runOnContext(ignored -> startForRegisteredListeners());
@@ -204,7 +207,7 @@ final class LeaseClient extends AbstractClient implements Lease {
             if (!closed && !observers.isEmpty()) {
                 start();
                 if (deadlineTimer == null) {
-                    deadlineTimer = grpc().vertx().setPeriodic(0, 1000, ignored -> expireLeases());
+                    deadlineTimer = grpc.vertx().setPeriodic(0, 1000, ignored -> expireLeases());
                 }
             }
         }
@@ -237,14 +240,14 @@ final class LeaseClient extends AbstractClient implements Lease {
             }
             closed = true;
             if (restartTimer != null) {
-                grpc().vertx().cancelTimer(restartTimer);
+                grpc.vertx().cancelTimer(restartTimer);
                 restartTimer = null;
             }
             if (activeStream != null) {
                 closeStream(activeStream);
             }
             if (deadlineTimer != null) {
-                grpc().vertx().cancelTimer(deadlineTimer);
+                grpc.vertx().cancelTimer(deadlineTimer);
                 deadlineTimer = null;
             }
 
@@ -265,7 +268,7 @@ final class LeaseClient extends AbstractClient implements Lease {
             }
 
             stream.requestStream = requestStream;
-            stream.sendTimer = grpc().vertx().setPeriodic(0, 500, ignored -> sendKeepAlives(stream));
+            stream.sendTimer = grpc.vertx().setPeriodic(0, 500, ignored -> sendKeepAlives(stream));
         }
 
         private synchronized void sendKeepAlives(KeepAliveStream stream) {
@@ -311,7 +314,7 @@ final class LeaseClient extends AbstractClient implements Lease {
                 return;
             }
             closeStream(stream);
-            restartTimer = grpc().vertx().setTimer(500, this::reopen);
+            restartTimer = grpc.vertx().setTimer(500, this::reopen);
 
             if (error != null) {
                 var failure = toEtcdException(error);
@@ -332,7 +335,7 @@ final class LeaseClient extends AbstractClient implements Lease {
         private void closeStream(KeepAliveStream stream) {
             activeStream = null;
             if (stream.sendTimer != null) {
-                grpc().vertx().cancelTimer(stream.sendTimer);
+                grpc.vertx().cancelTimer(stream.sendTimer);
             }
             if (stream.requestStream != null) {
                 stream.requestStream.end();
@@ -374,7 +377,7 @@ final class LeaseClient extends AbstractClient implements Lease {
         KeepAliveObserver(long leaseId) {
             this.nextKeepAlive = System.currentTimeMillis();
 
-            var timeout = grpc().builder().leaseKeepAliveTimeout();
+            var timeout = grpc.builder().leaseKeepAliveTimeout();
             int initialKeepAliveTimeoutMs = timeout != null
                 ? Math.toIntExact(timeout.toMillis())
                 : DEFAULT_FIRST_KEEPALIVE_TIMEOUT_MS;

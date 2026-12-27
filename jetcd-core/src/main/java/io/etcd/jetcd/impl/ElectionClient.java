@@ -42,17 +42,20 @@ import com.google.protobuf.ByteString;
 import static io.etcd.jetcd.common.exception.EtcdExceptionFactory.toEtcdException;
 import static java.util.Objects.requireNonNull;
 
-final class ElectionClient extends AbstractClient implements Election {
+final class ElectionClient implements Election {
     private static final String NO_LEADER = "election: no leader";
     private static final String NOT_LEADER = "election: not leader";
 
+    private final GrpcService grpc;
+    private final UnaryRpc rpc;
     private final GrpcClientRequestProvider requests;
     private final ByteSequence namespace;
     private final Set<ServerStreamingCall.Handle> observations = ConcurrentHashMap.newKeySet();
     private boolean closed;
 
     ElectionClient(GrpcService grpcService) {
-        super(grpcService);
+        this.grpc = grpcService;
+        this.rpc = new UnaryRpc(grpcService, ElectionClient::convertException);
 
         this.requests = grpcService.getAuthenticatedGrpcClient().bind(grpcService.getServiceResolver().getTarget());
         this.namespace = grpcService.getNamespace();
@@ -69,13 +72,12 @@ final class ElectionClient extends AbstractClient implements Election {
             .setLease(leaseId)
             .build();
 
-        return new Acquisition(this).execute(
-            () -> grpc().auth().request(io.etcd.jetcd.api.ElectionGrpcClient.Campaign),
+        return new Acquisition(rpc).execute(
+            () -> grpc.auth().request(io.etcd.jetcd.api.ElectionGrpcClient.Campaign),
             request,
             CampaignResponse::new,
-            ElectionClient::convertException,
             response -> resign(response.getLeader()),
-            () -> WaiterCleanup.cancel(grpc(), electionName, leaseId, proposal));
+            () -> WaiterCleanup.cancel(grpc, electionName, leaseId, proposal));
     }
 
     @Override
@@ -94,12 +96,11 @@ final class ElectionClient extends AbstractClient implements Election {
             .setValue(ByteString.copyFrom(proposal.getBytes()))
             .build();
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.ElectionGrpcClient.Proclaim,
             request,
             ProclaimResponse::new,
-            false,
-            ElectionClient::convertException);
+            false);
     }
 
     @Override
@@ -110,12 +111,11 @@ final class ElectionClient extends AbstractClient implements Election {
             .setName(Util.prefixNamespace(electionName, namespace))
             .build();
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.ElectionGrpcClient.Leader,
             request,
             response -> new LeaderResponse(response, namespace),
-            true,
-            ElectionClient::convertException);
+            true);
     }
 
     @Override
@@ -130,7 +130,7 @@ final class ElectionClient extends AbstractClient implements Election {
             .setName(Util.prefixNamespace(electionName, namespace))
             .build();
 
-        var observation = new ServerStreamingCall.Handle(grpc().vertx(), listener::onCompleted);
+        var observation = new ServerStreamingCall.Handle(grpc.vertx(), listener::onCompleted);
         observation.start(requests.request(io.etcd.jetcd.api.ElectionGrpcClient.Observe), request,
             value -> listener.onNext(new LeaderResponse(value, namespace)), listener::onError, listener::onCompleted);
         observations.add(observation);
@@ -158,16 +158,15 @@ final class ElectionClient extends AbstractClient implements Election {
                     .build())
             .build();
 
-        return execute(
+        return rpc.execute(
             io.etcd.jetcd.api.ElectionGrpcClient.Resign,
             request,
             ResignResponse::new,
-            false,
-            ElectionClient::convertException);
+            false);
     }
 
     private static RuntimeException convertException(Throwable error) {
-        if (error instanceof GrpcResponseException response) {
+        if (error instanceof UnaryRpc.GrpcResponseException response) {
             String message = response.getMessage();
             if (response.status() == GrpcStatus.UNKNOWN) {
                 if (NO_LEADER.equals(message)) {

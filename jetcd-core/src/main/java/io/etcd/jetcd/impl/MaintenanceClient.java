@@ -45,12 +45,13 @@ import static java.util.Objects.requireNonNull;
 /**
  * Implementation of maintenance client.
  */
-final class MaintenanceClient extends AbstractClient implements Maintenance {
+final class MaintenanceClient implements Maintenance {
+    private final GrpcService grpc;
     private final GrpcClientRequestProvider requests;
     private final io.etcd.jetcd.api.MaintenanceGrpcClient client;
 
     MaintenanceClient(GrpcService grpcService) {
-        super(grpcService);
+        this.grpc = grpcService;
 
         requests = grpcService.getAuthenticatedGrpcClient().bind(grpcService.getServiceResolver().getTarget());
         client = io.etcd.jetcd.api.MaintenanceGrpcClient.create(requests);
@@ -64,7 +65,7 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
             .setMemberID(0)
             .build();
 
-        return completable(client.alarm(alarmRequest), AlarmResponse::new);
+        return UnaryRpc.completable(client.alarm(alarmRequest), AlarmResponse::new);
     }
 
     @Override
@@ -78,7 +79,7 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
             .setMemberID(member.memberId())
             .build();
 
-        return completable(client.alarm(alarmRequest), AlarmResponse::new);
+        return UnaryRpc.completable(client.alarm(alarmRequest), AlarmResponse::new);
     }
 
     @Override
@@ -97,7 +98,7 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
 
     @Override
     public CompletableFuture<MoveLeaderResponse> moveLeader(long transfereeID) {
-        return completable(
+        return UnaryRpc.completable(
             client.moveLeader(io.etcd.jetcd.api.MoveLeaderRequest.newBuilder().setTargetID(transfereeID).build()),
             MoveLeaderResponse::new);
     }
@@ -119,8 +120,8 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
     private <S, T> CompletableFuture<T> executeForMember(String target,
         Function<io.etcd.jetcd.api.MaintenanceGrpcClient, Future<S>> operation, Function<S, T> resultConvert) {
         try {
-            var member = io.etcd.jetcd.api.MaintenanceGrpcClient.create(grpc().bindDirect(target));
-            return completable(operation.apply(member), resultConvert);
+            var member = io.etcd.jetcd.api.MaintenanceGrpcClient.create(grpc.bindDirect(target));
+            return UnaryRpc.completable(operation.apply(member), resultConvert);
         } catch (IllegalArgumentException | ClosedClientException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -129,7 +130,7 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
     @Override
     public CompletableFuture<Long> snapshot(OutputStream outputStream) {
         var bytes = new AtomicLong();
-        return completable(ServerStreamingCall.consume(requests, io.etcd.jetcd.api.MaintenanceGrpcClient.Snapshot,
+        return UnaryRpc.completable(ServerStreamingCall.consume(requests, io.etcd.jetcd.api.MaintenanceGrpcClient.Snapshot,
             io.etcd.jetcd.api.SnapshotRequest.getDefaultInstance(), chunk -> {
                 var blob = chunk.getBlob();
                 blob.writeTo(outputStream);
@@ -140,7 +141,7 @@ final class MaintenanceClient extends AbstractClient implements Maintenance {
     @Override
     public CloseableClient snapshot(Maintenance.Listener listener) {
         requireNonNull(listener, "listener should not be null");
-        var handle = new ServerStreamingCall.Handle(grpc().vertx(),
+        var handle = new ServerStreamingCall.Handle(grpc.vertx(),
             () -> listener.onError(EtcdExceptionFactory.newEtcdException(ErrorCode.CANCELLED, "Snapshot cancelled")));
         handle.start(requests.request(io.etcd.jetcd.api.MaintenanceGrpcClient.Snapshot),
             io.etcd.jetcd.api.SnapshotRequest.getDefaultInstance(), chunk -> listener.onNext(new SnapshotResponse(chunk)),
