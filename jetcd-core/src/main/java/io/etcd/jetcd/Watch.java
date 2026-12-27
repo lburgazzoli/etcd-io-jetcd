@@ -392,15 +392,17 @@ public interface Watch extends CloseableClient {
     interface Watcher extends Closeable {
         /**
          * Asynchronously closes this watcher's transport. The listener's completion callback is delivered
-         * in order after any callbacks already queued for the watcher.
+         * in order after any callbacks already queued for the watcher. Cancelling the returned
+         * future only cancels that caller's wait.
          *
          * @return CompletableFuture that completes when the transport closes
          */
         CompletableFuture<Void> closeAsync();
 
         /**
-         * Synchronously closes this watcher and all its resources.
-         * This is a blocking operation that delegates to {@link #closeAsync()} with a timeout.
+         * Closes this watcher. On a Vert.x event loop, jetcd starts the close and returns immediately.
+         * Other callers wait up to ten seconds for the transport to close. Use {@link #closeAsync()}
+         * to observe completion without blocking.
          */
         @Override
         default void close() {

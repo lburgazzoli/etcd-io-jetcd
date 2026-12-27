@@ -191,6 +191,47 @@ class WatchReconnectRevisionTest {
         }
     }
 
+    @Test
+    void watcherCloseDoesNotBlockItsEventLoop() throws Exception {
+        var vertx = Vertx.vertx(new VertxOptions().setEventLoopPoolSize(1));
+        BlockingQueue<Subscription> subscriptions = new LinkedBlockingQueue<>();
+        var returned = new CompletableFuture<Void>();
+        try (Client client = startServer(vertx, subscriptions).build()) {
+            var watcher = client.getWatchClient().watch(TestUtil.bytesOf("key"), response -> {
+            });
+            var stream = nextSubscription(subscriptions, 0);
+            vertx.runOnContext(ignored -> {
+                watcher.close();
+                returned.complete(null);
+            });
+
+            returned.get(5, TimeUnit.SECONDS);
+            assertThat(stream.cancelled().get(5, TimeUnit.SECONDS)).isEqualTo(GrpcError.CANCELLED);
+        } finally {
+            await(vertx.close());
+        }
+    }
+
+    @Test
+    void cancellingOneWatcherCloseWaitDoesNotCancelAnother() throws Exception {
+        var vertx = Vertx.vertx(new VertxOptions().setEventLoopPoolSize(1));
+        BlockingQueue<Subscription> subscriptions = new LinkedBlockingQueue<>();
+        var cancelled = new CompletableFuture<Boolean>();
+        try (Client client = startServer(vertx, subscriptions).build()) {
+            var watcher = client.getWatchClient().watch(TestUtil.bytesOf("key"), response -> {
+            });
+            var stream = nextSubscription(subscriptions, 0);
+            // Cancel before the event loop can process the close request.
+            vertx.runOnContext(ignored -> cancelled.complete(watcher.closeAsync().cancel(false)));
+
+            assertThat(cancelled.get(5, TimeUnit.SECONDS)).isTrue();
+            watcher.closeAsync().get(5, TimeUnit.SECONDS);
+            assertThat(stream.cancelled().get(5, TimeUnit.SECONDS)).isEqualTo(GrpcError.CANCELLED);
+        } finally {
+            await(vertx.close());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void parentCloseDoesNotBlockWatchCallbackOrEventLoop(boolean fromEventLoop) throws Exception {

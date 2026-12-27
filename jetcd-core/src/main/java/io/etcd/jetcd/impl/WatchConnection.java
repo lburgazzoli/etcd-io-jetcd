@@ -116,7 +116,17 @@ final class WatchConnection implements Watch.Watcher, WatchStream.Handler, Watch
     @Override
     public CompletableFuture<Void> closeAsync() {
         runOnOwner(stateMachine::close);
-        return closeFuture;
+        return closeFuture.copy();
+    }
+
+    @Override
+    public void close() {
+        if (Context.isOnEventLoopThread()) {
+            // The same loop may need to run the disconnect and complete closeFuture.
+            var unused = closeAsync();
+            return;
+        }
+        Watch.Watcher.super.close();
     }
 
     CompletableFuture<Void> callbacksClosed() {
