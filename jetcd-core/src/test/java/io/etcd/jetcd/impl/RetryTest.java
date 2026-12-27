@@ -123,7 +123,7 @@ public class RetryTest {
             var endpoint = "http://" + EtcdConstants.LOCALHOST + ":" + server.actualPort();
             try (Client client = Client.builder(endpoint).retryDelay(100).retryMaxAttempts(1).build()) {
                 var kv = client.getKVClient();
-                var result = kv.get(bytesOf("key"), GetOption.DEFAULT, Duration.ofSeconds(2));
+                var result = kv.get(bytesOf("key"), Duration.ofSeconds(2));
                 assertThat(second.get(5, TimeUnit.SECONDS)).isPositive().isLessThan(first.get(5, TimeUnit.SECONDS));
                 assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
                     .cause().isInstanceOfSatisfying(EtcdException.class,

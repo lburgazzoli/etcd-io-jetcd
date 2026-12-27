@@ -59,7 +59,7 @@ public interface KV extends CloseableClient {
     /**
      * Retrieve the value for the given key. Use a timed {@code CompletableFuture.get} to bound
      * the caller's wait or {@code orTimeout} to time out the future. For an RPC deadline, use
-     * {@link #get(ByteSequence, GetOption, Duration)}.
+     * {@link #get(ByteSequence, Duration)}.
      *
      * @param  key key in ByteSequence
      * @return     GetResponse
@@ -76,6 +76,17 @@ public interface KV extends CloseableClient {
      * @return        GetResponse
      */
     CompletableFuture<GetResponse> get(ByteSequence key, GetOption option);
+
+    /**
+     * Retrieves a single key with the deadline semantics of {@link #get(ByteSequence, GetOption, Duration)}.
+     *
+     * @param  key     the key to read
+     * @param  timeout total time allowed, with nonpositive values expiring immediately
+     * @return         the read result
+     */
+    default CompletableFuture<GetResponse> get(ByteSequence key, Duration timeout) {
+        return get(key, GetOption.DEFAULT, timeout);
+    }
 
     /**
      * Retrieve keys with one deadline for authentication, retries and the range RPC.

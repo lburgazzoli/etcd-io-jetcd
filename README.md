@@ -71,7 +71,7 @@ try (Client client = Client.builder("http://localhost:2379").build()) {
 
 ### Read timeouts and callbacks
 
-Use `kv.get(key, GetOption.DEFAULT, Duration.ofSeconds(5))` to give the read
+Use `kv.get(key, Duration.ofSeconds(5))` to give the read
 one deadline across authentication, retries and the RPC. When it expires,
 jetcd cancels the outstanding read and reports `DEADLINE_EXCEEDED`.
 
