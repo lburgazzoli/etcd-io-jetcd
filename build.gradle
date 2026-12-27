@@ -37,7 +37,6 @@ apply from: "${rootProject.projectDir}/gradle/publish.gradle"
 
 allprojects {
     repositories {
-        mavenLocal()
         mavenCentral()
     }
 }
