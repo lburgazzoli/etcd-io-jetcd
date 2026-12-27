@@ -29,7 +29,7 @@ from any state moves it to the terminal `CLOSED` state.
 2. **Event processing** - Runs listener callbacks serially on Vert.x workers. The owning context requests one message at a time and waits for the listener after assembling a response.
 3. **Auto-resume** - On disconnect, waits for an in-flight callback to return before choosing the resume revision.
 4. **Cancellation** - Closes the transport independently of listener callbacks. The completion callback follows earlier notifications.
-5. **Progress notify** - Propagates latest revision to all watchers
+5. **Progress notifications** - `watcher.requestProgress()` requests an update for one stream. `watch.requestProgress()` requests one for each active watcher.
 
 ## Response headers
 
@@ -41,32 +41,28 @@ notifications, compare the events and the revision fields your test needs.
 
 ## Usage
 
+Use `watch(...)` to get a watcher immediately. Use `watchAsync(...)` when
+the subscription must be active before a write. This example waits on an
+application thread and closes the watcher after the first event or a timeout.
+
 ```java
-Watch.Watcher watcher = client.getWatchClient().watch(
-    ByteSequence.from("/prefix"),
-    WatchOption.builder().withPrefix().build(),
-    new Watch.Listener() {
-        @Override
-        public void onNext(WatchResponse response) {
-            response.getEvents().forEach(event -> {
-                System.out.println(event.getKeyValue().getKey());
-            });
-        }
-
-        @Override
-        public void onError(Throwable throwable) {
-            // Handle error
-        }
-
-        @Override
-        public void onCompleted() {
-            // Watch closed
-        }
-    });
-
-// Later
-watcher.close();
+ByteSequence key = ByteSequence.from("/config/example", StandardCharsets.UTF_8);
+CompletableFuture<WatchEvent> first = new CompletableFuture<>();
+try (Watch.Watcher watcher = client.getWatchClient()
+    .watchAsync(key, response -> response.getEvents().forEach(first::complete),
+        first::completeExceptionally)
+    .orTimeout(5, TimeUnit.SECONDS).join()) {
+    client.getKVClient().put(key, ByteSequence.from("ready", StandardCharsets.UTF_8))
+        .get(5, TimeUnit.SECONDS);
+    WatchEvent event = first.get(5, TimeUnit.SECONDS);
+    System.out.println(event.keyValue().getKey().toString(StandardCharsets.UTF_8));
+}
 ```
+
+The example treats the first error as terminal for its own wait. For a
+long-lived subscription, handle transient errors without closing the watcher.
+To watch a prefix, pass `WatchOption.builder().withPrefix().build()` after the key.
+Use `Watch.Listener` for `onRetry` and `onStateChange` notifications.
 
 ## Reconnection
 

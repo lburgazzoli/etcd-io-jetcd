@@ -1,8 +1,9 @@
 # Load Balancing
 
-jetcd supports client-side load balancing via Vert.x's native load balancing.
+jetcd uses the Vert.x load balancer for cluster requests. Direct maintenance
+requests such as `statusMember(target)` bypass it.
 
-## Strategies
+## Common strategies
 
 | Strategy | Description |
 |----------|-------------|
@@ -44,16 +45,3 @@ Client client = Client.builder(ServiceResolvers.dnsSrv("_etcd._tcp.example.com")
 - **LEAST_REQUESTS** - Best for heterogeneous clusters or varied request durations
 - **RANDOM** - Minimal overhead, good for high-throughput scenarios
 - **POWER_OF_TWO_CHOICES** - Balance between simplicity and load awareness
-
-## Custom Load Balancer
-
-```java
-LoadBalancer custom = endpoints -> {
-    // Custom selection logic
-    return endpoints.get(0);
-};
-
-Client client = Client.builder("http://etcd1:2379", "http://etcd2:2379")
-    .loadBalancer(custom)
-    .build();
-```

@@ -10,6 +10,7 @@ jetcd is the official Java client for [etcd](https://github.com/etcd-io/etcd) v3
 ## Requirements
 
 Java 21 or later. CI tests Java 21, 25 and 27 against etcd 3.5, 3.6 and 3.7.
+See the [build matrix](.github/workflows/build-main.yml) for the exact etcd images.
 
 ## Breaking changes and migration from 0.8.x
 
@@ -25,12 +26,13 @@ even if you only use the KV client. The Maven coordinate remains `io.etcd:jetcd-
 3. **Update callers.** Replace gRPC `StreamObserver` callbacks with jetcd listeners
    or callback overloads. Keep the handles returned by `Election.observe` and
    listener-based `Maintenance.snapshot` to cancel individual streams.
-   Pass a `Duration` to timed `KV.get` and `Lease.grant` calls in place of
-   the timeout and `TimeUnit` pair. Rename `listMember()` to `listMembers()`
-   and `alarmDisarm(member)` to `disarmAlarm(member)`. Replace `isPrefix(true)`
-   on option builders with `withPrefix()`. Use record accessors
+   Replace the timeout and `TimeUnit` pair on `Lease.grant` with a `Duration`.
+   Rename `listMember()` to `listMembers()` and `alarmDisarm(member)` to
+   `disarmAlarm(member)`.
+4. **Update options and events.** Replace `newBuilder()` on option types with
+   `builder()` and `isPrefix(true)` with `withPrefix()`. Use record accessors
    such as `event.keyValue()` in place of `event.getKeyValue()`.
-4. **Recheck failure handling.** Review retries before replaying writes, cancel
+5. **Recheck failure handling.** Review retries before replaying writes, cancel
    abandoned lock and election requests, and test watch recovery against your
    cluster. Test clusters now use container storage by default.
 
@@ -38,6 +40,9 @@ The [upgrade guide](docs/upgrade.md) maps old APIs to replacements and includes
 dependency checks, TLS and authentication examples, and streaming callback changes.
 
 ## Installation
+
+Set `jetcd-version` (Maven) or `jetcdVersion` (Gradle) to the version you
+intend to use. These examples require a release or build with the Vert.x client.
 
 ### Maven
 
@@ -57,6 +62,8 @@ implementation "io.etcd:jetcd-core:$jetcdVersion"
 
 ## Quick Start
 
+With etcd listening on `http://localhost:2379`, run this on an application thread.
+
 ```java
 try (Client client = Client.builder("http://localhost:2379").build()) {
     KV kv = client.getKVClient();
@@ -64,7 +71,9 @@ try (Client client = Client.builder("http://localhost:2379").build()) {
     ByteSequence value = ByteSequence.from("test_value", StandardCharsets.UTF_8);
 
     kv.put(key, value).get(5, TimeUnit.SECONDS);
-    GetResponse response = kv.get(key).get(5, TimeUnit.SECONDS);
+    GetResponse response = kv.get(key, Duration.ofSeconds(5)).get();
+    response.getKvs().forEach(kvPair ->
+        System.out.println(kvPair.getValue().toString(StandardCharsets.UTF_8)));
     kv.delete(key).get(5, TimeUnit.SECONDS);
 }
 ```
@@ -121,10 +130,11 @@ the stored state before replaying a write.
 
 ## Documentation
 
-For detailed documentation, see **[docs/design.md](docs/design.md)**.
-
-Key topics:
-- [API Design](docs/design/api.md) - ByteSequence vs String patterns
+- [Upgrade from 0.8.x](docs/upgrade.md) - Breaking changes and replacements
+- [Migration skill](.agents/skills/jetcd-migrate/SKILL.md) - Use `$jetcd-migrate` to update a consuming project
+- [Architecture](docs/design.md) - Client lifecycle, authentication and retries
+- [API Design](docs/design/api.md) - Data types and options
+- [Watches](docs/design/watch.md) - Subscription readiness, retries and cleanup
 - [SSL/TLS Configuration](docs/design/ssl.md) - Secure client setup
 - [DNS SRV Resolution](docs/design/dns-srv.md) - Dynamic endpoint discovery
 - [Load Balancing](docs/design/load-balancing.md) - Client-side load balancing
@@ -133,28 +143,42 @@ For etcd v3 API reference, see the [official etcd documentation](https://etcd.io
 
 ## Testing
 
-The `io.etcd:jetcd-test` module provides utilities for integration testing:
+Add `io.etcd:jetcd-test` at the same version as `jetcd-core` to your test
+dependencies. JUnit Jupiter starts the cluster before the test runs. Create
+the client inside the test so the endpoints are available.
 
 ```java
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import io.etcd.jetcd.Client;
 import io.etcd.jetcd.test.EtcdClusterExtension;
 
-@RegisterExtension
-public static final EtcdClusterExtension cluster = EtcdClusterExtension.builder()
-    .withNodes(1)
-    .build();
+class ClusterTest {
+    @RegisterExtension
+    static final EtcdClusterExtension cluster = EtcdClusterExtension.builder()
+        .withNodes(1)
+        .build();
 
-Client client = Client.builder(cluster.clientEndpoints()).build();
+    @Test
+    void listMembers() throws Exception {
+        try (Client client = Client.builder(cluster.clientEndpoints()).build()) {
+            client.getClusterClient().listMembers().get(5, TimeUnit.SECONDS);
+        }
+    }
+}
 ```
 
-Uses [Testcontainers](https://www.testcontainers.org) - see their docs for prerequisites.
+The [development guide](docs/development.md#running-tests) covers the container
+runtime, image selection and test groups.
 
 ## Building
 
 ```bash
 ./gradlew compileJava
-./gradlew test
+./gradlew check
 ```
 
 ## Contributing

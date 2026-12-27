@@ -7,8 +7,9 @@ jetcd is the official Java client for etcd v3, built on Vert.x gRPC with async-f
 ```
 Client
   └── GrpcService
-        ├── GrpcClient (base)
-        ├── GrpcClient (authenticated)
+        ├── GrpcClient (cluster requests and token acquisition)
+        ├── GrpcAuth (token refresh and request headers)
+        ├── GrpcClient (direct member requests)
         └── ServiceResolver<SocketAddress>
 
 Client Services: KV, Watch, Lease, Auth, Cluster, Maintenance, Lock, Election
@@ -26,11 +27,16 @@ Client Services: KV, Watch, Lease, Auth, Cluster, Maintenance, Lock, Election
 
 ### Async-First with CompletableFuture
 
-All operations return `CompletableFuture` for non-blocking usage. Internal implementation uses Vert.x futures, converted at API boundaries.
+Unary operations return `CompletableFuture`. Watches, lease renewals, election
+observations and snapshot listeners use closeable handles. The future from
+`watchAsync` supplies the handle once etcd confirms the subscription.
 
 ### Lazy Initialization
 
 The client creates each service on first access and reuses it until shutdown.
+Use `closeAsync()` to observe shutdown from a Vert.x callback. A client closes
+the Vert.x instance it created. If the application supplied an instance, it
+remains responsible for closing it after the client shuts down.
 
 ### Type-Safe Service Resolution
 

@@ -1,70 +1,50 @@
-# API Design
+# API design
 
-## ByteSequence vs String
+## Keys, values and credentials
 
-The jetcd API uses two types for text/binary data:
-
-- **`ByteSequence`** - Data stored in etcd (keys, values, user/role names)
-- **`String`** - Configuration/infrastructure (endpoints, DNS names, headers)
-
-### Why ByteSequence for Data?
-
-1. **Binary safety** - etcd keys/values can contain any bytes, not just UTF-8
-2. **Explicit encoding** - No platform-dependent charset defaults
-3. **Performance** - Zero-copy protobuf integration, cached hash codes
-4. **Immutability** - Thread-safe by design
-
-### Why String for Configuration?
-
-1. **Semantic correctness** - URLs, DNS names, HTTP headers are text by specification
-2. **Ergonomics** - No unnecessary conversions for simple config
-3. **Standards compliance** - HTTP/DNS are string-based protocols
-
-## Usage Summary
-
-| Operation Type | Parameter Type | Rationale |
-|---------------|----------------|-----------|
-| KV, Auth, Watch, Lock, Election | `ByteSequence` | Data stored in etcd |
-| Maintenance endpoints | `String` | Network addresses |
-| Service resolution | `String` | URLs and DNS names |
-| HTTP headers | `String` | HTTP spec defines as strings |
-
-## Examples
-
-### Data Operations (ByteSequence)
+Use `ByteSequence` for etcd keys, values, names and proposals. For text,
+supply a charset explicitly when encoding or decoding. For binary data,
+`ByteSequence.from(byte[])` copies the input and `getBytes()` returns a copy.
 
 ```java
-ByteSequence key = ByteSequence.from("/config/timeout");
-ByteSequence value = ByteSequence.from("30");
+ByteSequence key = ByteSequence.from("/config/timeout", StandardCharsets.UTF_8);
+ByteSequence value = ByteSequence.from("30", StandardCharsets.UTF_8);
 kv.put(key, value).get();
-
-// Binary data
-ByteSequence binaryKey = ByteSequence.from(new byte[]{0x01, 0x02, 0x03});
+String text = value.toString(StandardCharsets.UTF_8);
+ByteSequence binaryKey = ByteSequence.from(new byte[] { 0x01, 0x02, 0x03 });
 ```
 
-### Configuration (String)
+The `Auth` service takes `ByteSequence` arguments for user and role operations.
+The client builder takes `SecureByteSequence` for login credentials. Keep them
+open until the client shuts down, since it can refresh its token. See the
+[authentication example](../upgrade.md#configure-the-client).
+
+## Options and deadlines
+
+Use the shortest overload for defaults. For a custom request, pass an immutable
+options record after the required arguments. Timed reads take a `Duration` last.
 
 ```java
-// Endpoints
-Client client = Client.builder("http://etcd1:2379", "http://etcd2:2379").build();
-
-// Maintenance operations
-maintenance.statusMember("http://etcd-1:2379").get();
-
-// DNS SRV
-ServiceResolver resolver = ServiceResolvers.dnsSrv("_etcd._tcp.example.com");
+GetOption options = GetOption.builder().withPrefix().withKeysOnly().build();
+GetResponse keys = kv.get(prefix, options, Duration.ofSeconds(5)).get();
 ```
 
-## Conversion
+Boolean options have a no-argument form that enables the flag. For example,
+`withPrevKV()` and `withPrevKV(true)` are equivalent. Read the resulting
+option with `prevKV()`. Response wrappers keep accessors such as
+`GetResponse.getKvs()`. See the [migration table](../upgrade.md#update-client-methods-and-record-accessors).
+
+## Endpoints
+
+Pass URLs, URI values or a service resolver to `Client.builder`. The client
+uses its [load balancer](load-balancing.md) for cluster requests. A maintenance
+request that names a member goes directly to that member.
 
 ```java
-// String to ByteSequence
-ByteSequence key = ByteSequence.from("mykey");
-ByteSequence key = ByteSequence.from("mykey", StandardCharsets.UTF_8);
-
-// ByteSequence to String
-String str = key.toString(StandardCharsets.UTF_8);
-
-// ByteSequence to bytes
-byte[] bytes = key.getBytes();
+try (Client client = Client.builder("http://etcd1:2379", "http://etcd2:2379").build()) {
+    client.getMaintenanceClient().statusMember("http://etcd1:2379").get();
+}
 ```
+
+Use [DNS SRV](dns-srv.md) for dynamic discovery. Configure [TLS](ssl.md)
+explicitly when using secure endpoints.

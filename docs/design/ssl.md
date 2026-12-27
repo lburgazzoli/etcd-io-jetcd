@@ -1,6 +1,9 @@
 # SSL/TLS Configuration
 
-jetcd uses Vert.x's `HttpClientOptions` for SSL/TLS. The `io.etcd.jetcd.common.vertx.Ssl` class provides helpers.
+Configure TLS with Vert.x `HttpClientOptions`. A static endpoint URL supplies
+the host and port. The `https` scheme alone does not enable TLS. The
+`io.etcd.jetcd.common.vertx.Ssl` helpers enable TLS and ALPN and configure PEM
+certificates. Use hostnames covered by the server certificate.
 
 ## CA Trust Only
 
@@ -38,10 +41,13 @@ Chain additional options with `.andThen()`:
 Client client = Client.builder("https://etcd:2379")
     .httpClientOptions(Ssl.withTrustManager("/path/to/ca.crt")
         .andThen(options -> options
-            .setConnectTimeout(5000)
             .setIdleTimeout(60)))
+    .connectTimeout(Duration.ofSeconds(5))
     .build();
 ```
+
+The builder's `connectTimeout` takes precedence over the TCP timeout in
+`HttpClientOptions`. It applies to cluster and direct member connections.
 
 ## Direct HttpClientOptions
 
