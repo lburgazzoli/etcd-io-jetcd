@@ -1,0 +1,3 @@
+interface:
+  display_name: "jetcd Migration"
+  short_description: "Migrate jetcd 0.8.x callers to the Vert.x gRPC client"
