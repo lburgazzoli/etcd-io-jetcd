@@ -37,7 +37,7 @@ def stageArtifacts = tasks.register('stageArtifacts') {
     dependsOn cleanStaging
 }
 
-subprojects.findAll { it.name != 'jetcd-ctl' }.each { module ->
+subprojects.each { module ->
     module.plugins.withId('maven-publish') {
         module.publishing.repositories.maven {
             name = 'JReleaserStaging'

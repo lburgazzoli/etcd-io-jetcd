@@ -12,13 +12,11 @@ checkerFramework = "4.5.0"
 errorprone = "2.54.0"
 pmd = "7.30.0"
 vertx = "5.2.5"
-picocli = "4.7.7"
 restAssured = "7.0.1"
 
 versionsPlugin = "0.67.0"
 errorPronePlugin = "5.2.0"
 spotlessPlugin = "8.12.0"
-shadowPlugin = "9.6.1"
 testLoggerPlugin = "4.0.0"
 protobufPlugin = "0.10.1"
 jreleaser = "1.27.0"
@@ -34,7 +32,6 @@ junit = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
 failsafe = { module = "dev.failsafe:failsafe", version.ref = "failsafe" }
 awaitility = { module = "org.awaitility:awaitility", version.ref = "awaitility" }
-picocli  = { module = "info.picocli:picocli", version.ref = "picocli"}
 restAssured = { module = "io.rest-assured:rest-assured", version.ref = "restAssured"}
 
 protobufBom = { module = "com.google.protobuf:protobuf-bom", version.ref = "protobuf" }
@@ -61,5 +58,4 @@ testing  = ["junit", "assertj" ]
 
 
 [plugins]
-shadow = { id = "com.gradleup.shadow", version.ref = "shadowPlugin" }
 protobuf = { id = "com.google.protobuf", version.ref = "protobufPlugin" }
