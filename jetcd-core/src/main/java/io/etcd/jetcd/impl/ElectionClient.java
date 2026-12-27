@@ -122,12 +122,7 @@ final class ElectionClient extends AbstractClient implements Election {
     }
 
     @Override
-    public void observe(ByteSequence electionName, Listener listener) {
-        observeWithCancel(electionName, listener);
-    }
-
-    @Override
-    public synchronized CloseableClient observeWithCancel(ByteSequence electionName, Listener listener) {
+    public synchronized CloseableClient observe(ByteSequence electionName, Listener listener) {
         requireNonNull(electionName, "election name should not be null");
         requireNonNull(listener, "listener should not be null");
         if (closed) {

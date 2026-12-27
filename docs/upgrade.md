@@ -90,7 +90,10 @@ jetcd also tries to remove an abandoned waiter using the caller's credentials.
 This requires read access to the queue and delete access to the waiter key.
 Cleanup leaves the lease intact and skips keys that may have become owners.
 
-Use `observeWithCancel(name, listener)` to close an individual observation.
+Keep the handle returned by `Election.observe(name, listener)` to close an
+individual observation. Replace `observeWithCancel` from earlier Vert.x builds
+with `observe`. Recompile existing callers and update custom implementations
+to return `CloseableClient` instead of `void`.
 Closing the handle or the client completes the listener normally.
 
 ## Migrate streaming callbacks

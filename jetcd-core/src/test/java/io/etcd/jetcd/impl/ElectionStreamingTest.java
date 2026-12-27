@@ -146,7 +146,7 @@ class ElectionStreamingTest {
         })) {
             var election = client.getElectionClient();
             var name = TestUtil.bytesOf("election");
-            var handle = election.observeWithCancel(name, listener(value -> first.complete(null), firstEnd::complete));
+            var handle = election.observe(name, listener(value -> first.complete(null), firstEnd::complete));
             election.observe(name, listener(value -> second.complete(null), secondEnd::complete));
             CompletableFuture.allOf(first, second).get(5, TimeUnit.SECONDS);
             handle.close();
