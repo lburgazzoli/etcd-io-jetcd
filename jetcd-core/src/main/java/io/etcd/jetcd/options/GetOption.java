@@ -362,6 +362,15 @@ public record GetOption(
         }
 
         /**
+         * Allows a serializable read that may return stale data.
+         *
+         * @return this builder
+         */
+        public Builder withSerializable() {
+            return withSerializable(true);
+        }
+
+        /**
          * Set the get request to only return keys.
          *
          * @param  keysOnly flag to only return keys
@@ -373,6 +382,15 @@ public record GetOption(
         }
 
         /**
+         * Requests keys without values.
+         *
+         * @return this builder
+         */
+        public Builder withKeysOnly() {
+            return withKeysOnly(true);
+        }
+
+        /**
          * Set the get request to only return count of the keys.
          *
          * @param  countOnly flag to only return count of the keys
@@ -381,6 +399,15 @@ public record GetOption(
         public Builder withCountOnly(boolean countOnly) {
             this.countOnly = countOnly;
             return this;
+        }
+
+        /**
+         * Requests only the count of matching keys.
+         *
+         * @return this builder
+         */
+        public Builder withCountOnly() {
+            return withCountOnly(true);
         }
 
         /**

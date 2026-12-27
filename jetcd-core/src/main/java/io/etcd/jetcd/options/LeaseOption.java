@@ -52,7 +52,17 @@ public record LeaseOption(
          * @return builder.
          */
         public Builder withAttachedKeys() {
-            this.attachedKeys = true;
+            return withAttachedKeys(true);
+        }
+
+        /**
+         * Configures whether to include keys attached to the lease.
+         *
+         * @param  attachedKeys whether to enable this option
+         * @return              this builder
+         */
+        public Builder withAttachedKeys(boolean attachedKeys) {
+            this.attachedKeys = attachedKeys;
             return this;
         }
 

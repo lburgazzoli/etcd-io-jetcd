@@ -59,6 +59,15 @@ public record CompactOption(
         }
 
         /**
+         * Waits for physical compaction.
+         *
+         * @return this builder
+         */
+        public Builder withCompactPhysical() {
+            return withCompactPhysical(true);
+        }
+
+        /**
          * Builds the CompactOption.
          *
          * @return the CompactOption

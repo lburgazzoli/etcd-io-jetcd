@@ -65,7 +65,17 @@ public record TxnOption(
          * @return builder
          */
         public Builder withAutoRetry() {
-            this.autoRetry = true;
+            return withAutoRetry(true);
+        }
+
+        /**
+         * Configures whether to retry the operation even when the outcome is uncertain.
+         *
+         * @param  autoRetry whether to enable this option
+         * @return           this builder
+         */
+        public Builder withAutoRetry(boolean autoRetry) {
+            this.autoRetry = autoRetry;
             return this;
         }
 

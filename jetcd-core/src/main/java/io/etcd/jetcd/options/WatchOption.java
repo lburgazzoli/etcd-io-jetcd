@@ -282,6 +282,15 @@ public record WatchOption(
         }
 
         /**
+         * Requests previous key-value data.
+         *
+         * @return this builder
+         */
+        public Builder withPrevKV() {
+            return withPrevKV(true);
+        }
+
+        /**
          * When progressNotify is set, the watch server send periodic progress updates.
          * Progress updates have zero events in WatchResponse.
          *
@@ -291,6 +300,15 @@ public record WatchOption(
         public Builder withProgressNotify(boolean progressNotify) {
             this.progressNotify = progressNotify;
             return this;
+        }
+
+        /**
+         * Requests periodic watch progress notifications.
+         *
+         * @return this builder
+         */
+        public Builder withProgressNotify() {
+            return withProgressNotify(true);
         }
 
         /**
@@ -305,6 +323,15 @@ public record WatchOption(
         }
 
         /**
+         * Requests a notification when the watch is created.
+         *
+         * @return this builder
+         */
+        public Builder withCreateNotify() {
+            return withCreateNotify(true);
+        }
+
+        /**
          * filter out put event in server side.
          *
          * @param  noPut filter out put event
@@ -316,6 +343,15 @@ public record WatchOption(
         }
 
         /**
+         * Excludes put events.
+         *
+         * @return this builder
+         */
+        public Builder withNoPut() {
+            return withNoPut(true);
+        }
+
+        /**
          * filter out delete event in server side.
          *
          * @param  noDelete filter out delete event
@@ -324,6 +360,15 @@ public record WatchOption(
         public Builder withNoDelete(boolean noDelete) {
             this.noDelete = noDelete;
             return this;
+        }
+
+        /**
+         * Excludes delete events.
+         *
+         * @return this builder
+         */
+        public Builder withNoDelete() {
+            return withNoDelete(true);
         }
 
         /**
@@ -365,6 +410,15 @@ public record WatchOption(
         public Builder withRequireLeader(boolean requireLeader) {
             this.requireLeader = requireLeader;
             return this;
+        }
+
+        /**
+         * Requires a cluster leader for the watch.
+         *
+         * @return this builder
+         */
+        public Builder withRequireLeader() {
+            return withRequireLeader(true);
         }
 
         /**
@@ -411,6 +465,15 @@ public record WatchOption(
         public Builder withFragment(boolean fragment) {
             this.fragment = fragment;
             return this;
+        }
+
+        /**
+         * Allows etcd to fragment large watch responses.
+         *
+         * @return this builder
+         */
+        public Builder withFragment() {
+            return withFragment(true);
         }
 
         /**

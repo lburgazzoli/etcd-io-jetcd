@@ -131,7 +131,17 @@ public record PutOption(
          * @return builder
          */
         public Builder withPrevKV() {
-            this.prevKV = true;
+            return withPrevKV(true);
+        }
+
+        /**
+         * Configures whether to return the previous key-value pair.
+         *
+         * @param  prevKV whether to enable this option
+         * @return        this builder
+         */
+        public Builder withPrevKV(boolean prevKV) {
+            this.prevKV = prevKV;
             return this;
         }
 
@@ -146,7 +156,17 @@ public record PutOption(
          * @return builder
          */
         public Builder withAutoRetry() {
-            this.autoRetry = true;
+            return withAutoRetry(true);
+        }
+
+        /**
+         * Configures whether to retry the operation even when the outcome is uncertain.
+         *
+         * @param  autoRetry whether to enable this option
+         * @return           this builder
+         */
+        public Builder withAutoRetry(boolean autoRetry) {
+            this.autoRetry = autoRetry;
             return this;
         }
 
@@ -158,7 +178,17 @@ public record PutOption(
          * @return builder
          */
         public Builder withIgnoreValue() {
-            this.ignoreValue = true;
+            return withIgnoreValue(true);
+        }
+
+        /**
+         * Configures whether to keep the existing value.
+         *
+         * @param  ignoreValue whether to enable this option
+         * @return             this builder
+         */
+        public Builder withIgnoreValue(boolean ignoreValue) {
+            this.ignoreValue = ignoreValue;
             return this;
         }
 
@@ -170,7 +200,17 @@ public record PutOption(
          * @return builder
          */
         public Builder withIgnoreLease() {
-            this.ignoreLease = true;
+            return withIgnoreLease(true);
+        }
+
+        /**
+         * Configures whether to keep the existing lease.
+         *
+         * @param  ignoreLease whether to enable this option
+         * @return             this builder
+         */
+        public Builder withIgnoreLease(boolean ignoreLease) {
+            this.ignoreLease = ignoreLease;
             return this;
         }
 

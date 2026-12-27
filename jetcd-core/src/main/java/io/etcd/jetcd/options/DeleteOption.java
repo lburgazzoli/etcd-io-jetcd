@@ -166,6 +166,15 @@ public record DeleteOption(
         }
 
         /**
+         * Requests previous key-value data.
+         *
+         * @return this builder
+         */
+        public Builder withPrevKV() {
+            return withPrevKV(true);
+        }
+
+        /**
          * When autoRetry is set, the delete operation is treated as idempotent from the point of view of automated retries.
          * Note under some failure scenarios true may make a delete operation be attempted more than once, where
          * a first attempt succeeded but its result did not reach the client; by default (autoRetry=false),
@@ -175,7 +184,17 @@ public record DeleteOption(
          * @return builder
          */
         public Builder withAutoRetry() {
-            this.autoRetry = true;
+            return withAutoRetry(true);
+        }
+
+        /**
+         * Configures whether to retry the operation even when the outcome is uncertain.
+         *
+         * @param  autoRetry whether to enable this option
+         * @return           this builder
+         */
+        public Builder withAutoRetry(boolean autoRetry) {
+            this.autoRetry = autoRetry;
             return this;
         }
 
